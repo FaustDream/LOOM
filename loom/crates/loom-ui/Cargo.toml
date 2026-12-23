@@ -1,0 +1,10 @@
+[package]
+name = "loom-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gpui-kit.workspace = true
+loom-core = { path = "../loom-core" }
+anyhow.workspace = true

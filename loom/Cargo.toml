@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["crates/loom-core", "crates/loom-ui", "crates/loom-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+# gpui-macros 0.3.0 在 debug_assertions 下会编入使用 unstable trim_prefix 的模块；
+# 关闭 dev profile 的 debug_assertions 以便在 nightly 上正常增量构建。
+[profile.dev]
+debug-assertions = false
+debug = 0
+
+[workspace.dependencies]
+gpui-kit = "1.1.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
+chrono = { version = "0.4", features = ["serde", "clock"] }
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+anyhow = "1"
+tracing = "0.1"
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

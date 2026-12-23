@@ -1,0 +1,4 @@
+[env]
+# gpui 0.3.0 使用 std::mem::DropGuard（unstable drop_guard），需引导模式编译。
+# 工具链版本固定在 rust-toolchain.toml，避免上游 unstable API 漂移。
+RUSTC_BOOTSTRAP = "1"
