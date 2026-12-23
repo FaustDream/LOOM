@@ -1,5 +1,5 @@
-AI Manager 授权条款 1.0
-SPDX-License-Identifier: LicenseRef-AI-Manager-1.0
+LOOM 授权条款 1.0
+SPDX-License-Identifier: LicenseRef-LOOM-1.0
 Copyright (c) 2026 FaustDream
 
 版本：1.0
@@ -26,10 +26,9 @@ Copyright (c) 2026 FaustDream
 三、署名标识
 
 官方署名：FaustDream
-官方来源：https://github.com/FaustDream/AI-Manager
+官方来源：https://github.com/FaustDream/LOOM
 
-程序内置署名校验：作者信息被修改后，启动时提示「非官方副本」并在界面标红。
-该校验仅用于声明来源，不影响软件功能，也不收集任何数据。
+本软件为纯本机工作台，不收集、不上传任何运行期数据。
 
 四、终止
 
@@ -41,7 +40,7 @@ Copyright (c) 2026 FaustDream
 本软件按「现状」提供，不附带任何明示或暗示的担保。因使用本软件产生的任何直接或
 间接损失（包括但不限于账号风险、数据丢失、平台服务条款违约），作者不承担责任。
 
-自动化签到与客户端登录态写回可能违反相关平台的服务条款，请自行评估风险。
+数据抓取与媒体下载可能违反相关平台的服务条款，请自行评估风险。
 
 六、其他
 
@@ -54,7 +53,7 @@ Copyright (c) 2026 FaustDream
 
 English summary (the Chinese text above prevails):
 
-SPDX-License-Identifier: LicenseRef-AI-Manager-1.0
+SPDX-License-Identifier: LicenseRef-LOOM-1.0
 
 You may use, copy and redistribute this software free of charge, including in a
 commercial environment, provided that all author attributions remain intact. You

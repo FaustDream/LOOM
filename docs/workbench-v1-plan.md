@@ -1,4 +1,4 @@
-# AI Manager → 全能工作台 v1 需求与迁移计划
+# LOOM 全能工作台 v1 需求与迁移计划
 
 技术路线：Rust + GPUI Kit（GPUI 1.x / gpui-kit 1.1）单二进制原生桌面应用，Windows 10/11，无浏览器、无 WebView、无 HTTP 服务、无 Node/前端构建链。参考 Argus / Arke 的分层与性能做法。
 
@@ -51,7 +51,7 @@ crates/
    - 媒体下载（含 yt-dlp 队列）
    - 设置与定时任务（含空间、健康、诊断包）
 4. **断腕清理**：移除账号/会话/签到/旅行/积分/providers/CDP/凭据相关源码与依赖（DPAPI、AES、CBC、WS、ts-rs 等），下线 `checkin-server` bin、HTTP 壳 `desktop/web.rs`、旧 `src/` 前端、`launcher/` 旧逻辑；更新 `AGENTS.md` 中的旧架构约束、README、CHANGELOG。
-5. **服务器签到中心下线**：停 `ai-manager-checkin.service`、禁用自启、撤 `/checkin/` 反代，保留 `data/`。
+5. **服务器签到中心下线**：停并禁用签到中心服务、撤 `/checkin/` 反代，保留 `data/`。
 6. **验收**：`cargo test`、`cargo clippy`；真实 `data/` 只读回归；单 exe 体积、冷启动耗时、空闲内存、10 万行日志/订单表格滚动帧率；打包发布。
 
 ## 4. 首版之后的联动需求（v1.1，不做在首版）

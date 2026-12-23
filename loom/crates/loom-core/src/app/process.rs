@@ -4,7 +4,7 @@
 //!   - **外部命令不得弹控制台**（契约 20 / AGENTS 红线 11）：CreateProcessW 必须带
 //!     `CREATE_NO_WINDOW`，且 STARTUPINFO 用 SW_HIDE 双保险。
 //!   - **GUI 客户端不得继承本进程的控制台**：非 hidden 启动（`start_detached`、浏览器）
-//!     必须带 `DETACHED_PROCESS`。否则 AI Manager 一旦从终端/控制台被拉起，被它启动的
+//!     必须带 `DETACHED_PROCESS`。否则 LOOM 一旦从终端/控制台被拉起，被它启动的
 //!     WorkBuddy 会绑定同一个控制台，终端一关客户端就跟着 STATUS_CONTROL_C_EXIT 退出
 //!     （这是历史上反复重启的根因之一）。
 //!   - **单实例句柄持有到进程退出**（AGENTS §6）：不手工 CloseHandle，
@@ -290,7 +290,7 @@ fn resolve_bare_exe(exe: &Path) -> Result<PathBuf> {
 
 /// 带参数启动。`CREATE_NO_WINDOW` 与 SW_HIDE 仍然双保险（契约 20）。
 ///
-/// **启动 GUI 客户端时不继承本进程的环境**：如果 AI Manager 是从某个 Electron 工具
+/// **启动 GUI 客户端时不继承本进程的环境**：如果 LOOM 是从某个 Electron 工具
 /// 的终端里拉起来的，环境里会带着 `ELECTRON_RUN_AS_NODE=1` / `NODE_OPTIONS`，
 /// 被启动的客户端会以 Node 模式跑一遍就退出（退出码 0、没有窗口），
 /// 表现就是「客户端关了再也起不来」。这几个变量在这里剥掉。
@@ -356,7 +356,7 @@ pub fn spawn_pid(exe: &Path, args: &[&str], hidden: bool) -> Result<u32> {
 }
 
 /// 启动外部进程用的基础创建标志。单抽出来是为了能测——标志拼错只会在真机上表现为
-/// 「从终端拉起 AI Manager 后，被它启动的客户端一关终端就跟着退出」。
+/// 「从终端拉起 LOOM 后，被它启动的客户端一关终端就跟着退出」。
 ///
 /// - `hidden`（控制台应用静默执行）：`CREATE_NO_WINDOW`，既不继承本进程控制台也不弹窗。
 /// - 非 `hidden`（GUI 客户端 / 浏览器）：`DETACHED_PROCESS`。GUI 程序本来不需要控制台，

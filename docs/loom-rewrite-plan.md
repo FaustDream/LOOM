@@ -36,7 +36,7 @@
 ### 3. 整体删除（约 46,000 行 Rust + 全部前端）
 
 - 业务域：`app/accounts/`（21 文件）、`app/providers/`（12）、`app/sessions/`（15）、`app/checkin/`（2）、`app/activity/`（3）；单文件 `model_quota.rs`、`usage.rs`、`session_files.rs`、`products.rs`、`platform.rs`、`capability.rs`、`features.rs`、`health.rs`（改为重写精简版）、`selfcheck.rs`（改为重写精简版）、`browser.rs`、`clients.rs`、`contracts.rs`、`types/mod.rs`、`bin/checkin-server.rs`。
-- 壳层：`desktop/web.rs`、`desktop/background.rs`、`desktop/mod.rs`、`desktop/commands/`（14 文件）、`bin/ai-manager.rs`（由 `loom-app` 替代）、`app/paths.rs::web_dist()`。
+- 壳层：`desktop/web.rs`、`desktop/background.rs`、`desktop/mod.rs`、`desktop/commands/`（14 文件）、旧 CLI 入口（由 `loom-app` 替代）、`app/paths.rs::web_dist()`。
 - 前端与构建：`src/`、`index.html`、`package.json`、`package-lock.json`、`vite.config.ts`、`vitest.config.ts`、`public/`、`assets/`、`dist/`、`launcher/`、`start.cmd`、`tools/pack.ps1`、`tools/dev-run.ps1`、`tools/build-release.ps1` 按单 exe 重写。
 - 依赖：`axum`、`tokio-stream`、`ts-rs`、`aes-gcm`、`sha2`、`cbc`、`tokio-tungstenite`（若保留订单登录则留）；Windows feature 删 `Win32_Security_Credentials`、`Win32_System_Console`、`Win32_System_Diagnostics_ToolHelp`。
 
@@ -77,9 +77,9 @@
 4. **媒体资料库**：迁 catalog 9,332 行 + 五页签、日历、追剧进度、跨源合并、采集管理。
 5. **媒体下载**：迁 yt-dlp 队列与进度、格式选择、设置。
 6. **设置与调度**：主题/字号/通知、定时任务（新动作集）、空间/回收站、配置快照、健康/诊断、更新检查。
-7. **断腕与清理**：删旧源码/前端/launcher/start.cmd/CI 前端 job，改 `AGENTS.md`、`README*`、`CHANGELOG.md`、`LICENSE`、NSIS 脚本；服务器 `ai-manager-checkin.service` 停服禁用、撤 `/checkin/` 反代、保留服务器 `data/`。
+7. **断腕与清理**：删旧源码/前端/launcher/start.cmd/CI 前端 job，改 `AGENTS.md`、`README*`、`CHANGELOG.md`、`LICENSE`；服务器签到中心服务停服禁用、撤 `/checkin/` 反代、保留服务器 `data/`。
 8. **验收**：`cargo test`、`cargo clippy`；真实 `data/` 只读回归；单 exe 体积、冷启动、空闲内存、大表格滚动帧率；生成 `SHA256SUMS.txt` 发布。
 
 ## 五、服务器签到中心下线清单
 
-`ssh cloudletter`：停并禁用 `ai-manager-checkin.service`；撤 `/etc/nginx/sites-enabled/arcade` 的 `location ^~ /checkin/` 并 reload nginx；**保留** `/opt/ai-manager-checkin/data/` 不删。
+`ssh cloudletter`：停并禁用签到中心 systemd 服务；撤 `/etc/nginx/sites-enabled/arcade` 的 `location ^~ /checkin/` 并 reload nginx；**保留**服务器 `data/` 不删。
