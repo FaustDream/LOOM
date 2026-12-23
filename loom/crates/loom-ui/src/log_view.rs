@@ -27,7 +27,8 @@ pub struct LogView {
 
 impl LogView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let query_input = cx.new(|cx| InputState::new(window, cx).placeholder("筛选关键词 / key=value"));
+        let query_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("筛选关键词 / key=value"));
         cx.subscribe_in(&query_input, window, Self::on_query_input_event)
             .detach();
         let mut this = Self {
@@ -159,9 +160,7 @@ impl Render for LogView {
                             Button::new(SharedString::from(format!("log-level:{title}")))
                                 .label(title)
                                 .when(active, |b| b.primary())
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.set_level(lv, cx)
-                                }))
+                                .on_click(cx.listener(move |this, _, _, cx| this.set_level(lv, cx)))
                         }),
                     ),
             )
@@ -171,7 +170,11 @@ impl Render for LogView {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(Label::new("保存视图").text_xs().text_color(rgb(theme::MUTED)))
+                        .child(
+                            Label::new("保存视图")
+                                .text_xs()
+                                .text_color(rgb(theme::MUTED)),
+                        )
                         .children(views.iter().map(|v| {
                             let name = v.name.clone();
                             Button::new(SharedString::from(format!("saved-view:{}", v.name)))
@@ -188,12 +191,15 @@ impl Render for LogView {
                 )
             })
             .when(!snap.stats.top_labels.is_empty(), |this| {
-                let labels = snap.stats.top_labels.iter().take(8).map(|(k, n)| format!("{k} · {n}")).collect::<Vec<_>>().join("   ");
-                this.child(
-                    Label::new(labels)
-                        .text_xs()
-                        .text_color(rgb(theme::MUTED)),
-                )
+                let labels = snap
+                    .stats
+                    .top_labels
+                    .iter()
+                    .take(8)
+                    .map(|(k, n)| format!("{k} · {n}"))
+                    .collect::<Vec<_>>()
+                    .join("   ");
+                this.child(Label::new(labels).text_xs().text_color(rgb(theme::MUTED)))
             })
             .child(
                 div()
@@ -219,9 +225,21 @@ impl Render for LogView {
                             .py_1()
                             .border_b_1()
                             .border_color(rgb(theme::LINE))
-                            .child(Label::new(ts.to_string()).text_xs().text_color(rgb(theme::MUTED)))
-                            .child(Label::new(line.level.to_uppercase()).text_xs().text_color(color))
-                            .child(Label::new(line.module.clone()).text_xs().text_color(rgb(theme::ACCENT)))
+                            .child(
+                                Label::new(ts.to_string())
+                                    .text_xs()
+                                    .text_color(rgb(theme::MUTED)),
+                            )
+                            .child(
+                                Label::new(line.level.to_uppercase())
+                                    .text_xs()
+                                    .text_color(color),
+                            )
+                            .child(
+                                Label::new(line.module.clone())
+                                    .text_xs()
+                                    .text_color(rgb(theme::ACCENT)),
+                            )
                             .child(Label::new(line.message.clone()).text_sm())
                     })),
             )

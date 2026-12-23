@@ -1,38 +1,11 @@
+# 运行期数据与备份（红线：绝不入库、不删除、不上传）
 data/
 
-# 独立签到服务项目（自带 git 仓库，父项目忽略）
-checkin-server/
-
-# 外部调研用的参考项目（只读学习，不入库、不上传）
-reference-projects/
-
-# 可再生构建产物
-node_modules/
-dist/
-release/
-src-tauri/target/
-# LOOM（新版工作台）构建产物
+# 构建产物与临时文件
 loom/target/
-# 隔离测试构建目录（CARGO_TARGET_DIR，开发版占用 target/debug 时跑测试用）
-src-tauri/target-test/
-# 托盘启动器（独立 crate）
-launcher/target/
-src-tauri/gen/
+release/
 __pycache__/
 *.py[cod]
-
-src-tauri/.cargo/
-.codebuddy/
-.workbuddy/
-.workbuddy-ai/
-.trae/
-.zcode/
-tools/
-.qoder/
-.qoder-cn/
-packaging/nsis/*.exe
-
-# 临时与系统垃圾
 *.log
 *.tmp
 *.old

@@ -22,7 +22,8 @@ pub struct OrdersView {
 
 impl OrdersView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let query_input = cx.new(|cx| InputState::new(window, cx).placeholder("筛选标题 / 店铺 / 单号"));
+        let query_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder("筛选标题 / 店铺 / 单号"));
         cx.subscribe_in(&query_input, window, Self::on_query_input_event)
             .detach();
         let mut this = Self {
@@ -88,7 +89,9 @@ fn money(v: f64) -> String {
     } else {
         format!("{v:.2}")
     };
-    let (neg, digits) = raw.strip_prefix('-').map_or((false, raw.as_str()), |d| (true, d));
+    let (neg, digits) = raw
+        .strip_prefix('-')
+        .map_or((false, raw.as_str()), |d| (true, d));
     let mut out = String::new();
     for (i, c) in digits.chars().rev().enumerate() {
         if i > 0 && i % 3 == 0 {
@@ -122,13 +125,9 @@ impl Render for OrdersView {
                             .flex()
                             .gap_2()
                             .child(
-                                Label::new(format!(
-                                    "{} 单 · 库内 {} 单",
-                                    ov.total,
-                                    self.all.len()
-                                ))
-                                .text_sm()
-                                .text_color(rgb(theme::MUTED)),
+                                Label::new(format!("{} 单 · 库内 {} 单", ov.total, self.all.len()))
+                                    .text_sm()
+                                    .text_color(rgb(theme::MUTED)),
                             )
                             .child(
                                 Button::new("orders-refresh")
@@ -141,14 +140,24 @@ impl Render for OrdersView {
                 div()
                     .flex()
                     .gap_3()
-                    .child(summary_card("成功交易", money(ov.paid), ov.paid_count, rgb(theme::OK)))
+                    .child(summary_card(
+                        "成功交易",
+                        money(ov.paid),
+                        ov.paid_count,
+                        rgb(theme::OK),
+                    ))
                     .child(summary_card(
                         "退款金额",
                         money(ov.refunded),
                         ov.refunded_count,
                         rgb(theme::BAD),
                     ))
-                    .child(summary_card("净额", money(ov.net), ov.total, rgb(theme::ACCENT)))
+                    .child(summary_card(
+                        "净额",
+                        money(ov.net),
+                        ov.total,
+                        rgb(theme::ACCENT),
+                    ))
                     .child(summary_card(
                         "进行中",
                         format!("{} 单", ov.pending_count),
@@ -163,24 +172,37 @@ impl Render for OrdersView {
                     .gap_2()
                     .child(Input::new(&self.query_input).w(px(280.)))
                     .children(
-                        [(None, "全部"), (Some("jd"), "京东"), (Some("taobao"), "淘宝"), (Some("pdd"), "拼多多")]
-                            .into_iter()
-                            .map(|(p, title)| {
-                                Button::new(SharedString::from(format!("ord-p:{title}")))
-                                    .label(title)
-                                    .when(platform.as_deref() == p, |b| b.primary())
-                                    .on_click(cx.listener(move |this, _, _, cx| this.set_platform(p, cx)))
-                            }),
+                        [
+                            (None, "全部"),
+                            (Some("jd"), "京东"),
+                            (Some("taobao"), "淘宝"),
+                            (Some("pdd"), "拼多多"),
+                        ]
+                        .into_iter()
+                        .map(|(p, title)| {
+                            Button::new(SharedString::from(format!("ord-p:{title}")))
+                                .label(title)
+                                .when(platform.as_deref() == p, |b| b.primary())
+                                .on_click(
+                                    cx.listener(move |this, _, _, cx| this.set_platform(p, cx)),
+                                )
+                        }),
                     )
                     .children(
-                        [(None, "全状态"), (Some("success"), "成功"), (Some("pending"), "进行中"), (Some("refunded"), "已退款"), (Some("closed"), "已关闭")]
-                            .into_iter()
-                            .map(|(s, title)| {
-                                Button::new(SharedString::from(format!("ord-s:{title}")))
-                                    .label(title)
-                                    .when(state.as_deref() == s, |b| b.primary())
-                                    .on_click(cx.listener(move |this, _, _, cx| this.set_state(s, cx)))
-                            }),
+                        [
+                            (None, "全状态"),
+                            (Some("success"), "成功"),
+                            (Some("pending"), "进行中"),
+                            (Some("refunded"), "已退款"),
+                            (Some("closed"), "已关闭"),
+                        ]
+                        .into_iter()
+                        .map(|(s, title)| {
+                            Button::new(SharedString::from(format!("ord-s:{title}")))
+                                .label(title)
+                                .when(state.as_deref() == s, |b| b.primary())
+                                .on_click(cx.listener(move |this, _, _, cx| this.set_state(s, cx)))
+                        }),
                     ),
             )
             .child(
@@ -206,7 +228,12 @@ impl Render for OrdersView {
                             .child(Label::new("实付").text_xs().font_semibold().w(px(76.))),
                     )
                     .children(self.filtered.iter().take(200).map(|o| {
-                        let date = o.created_at.as_deref().unwrap_or("").get(..10).unwrap_or("");
+                        let date = o
+                            .created_at
+                            .as_deref()
+                            .unwrap_or("")
+                            .get(..10)
+                            .unwrap_or("");
                         let color = match o.order_state.as_str() {
                             "success" => rgb(theme::OK),
                             "pending" => rgb(theme::WARN),
@@ -219,17 +246,35 @@ impl Render for OrdersView {
                             .py_1()
                             .border_b_1()
                             .border_color(rgb(theme::LINE))
-                            .child(Label::new(date.to_string()).text_xs().text_color(rgb(theme::MUTED)).w(px(84.)))
-                            .child(Label::new(orders::platform_label(&o.platform)).text_xs().w(px(48.)))
+                            .child(
+                                Label::new(date.to_string())
+                                    .text_xs()
+                                    .text_color(rgb(theme::MUTED))
+                                    .w(px(84.)),
+                            )
+                            .child(
+                                Label::new(orders::platform_label(&o.platform))
+                                    .text_xs()
+                                    .w(px(48.)),
+                            )
                             .child(
                                 div()
                                     .flex()
                                     .flex_col()
                                     .flex_1()
                                     .child(Label::new(o.title.clone()).text_sm().truncate())
-                                    .child(Label::new(o.shop_name.clone()).text_xs().text_color(rgb(theme::MUTED))),
+                                    .child(
+                                        Label::new(o.shop_name.clone())
+                                            .text_xs()
+                                            .text_color(rgb(theme::MUTED)),
+                                    ),
                             )
-                            .child(Label::new(orders::state_label(&o.order_state)).text_xs().text_color(color).w(px(64.)))
+                            .child(
+                                Label::new(orders::state_label(&o.order_state))
+                                    .text_xs()
+                                    .text_color(color)
+                                    .w(px(64.)),
+                            )
                             .child(Label::new(money(o.amount())).text_xs().w(px(76.)))
                     })),
             )
@@ -240,7 +285,12 @@ impl Render for OrdersView {
     }
 }
 
-fn summary_card(title: &'static str, value: String, count: usize, color: gpui::Rgba) -> impl IntoElement {
+fn summary_card(
+    title: &'static str,
+    value: String,
+    count: usize,
+    color: gpui::Rgba,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -252,6 +302,15 @@ fn summary_card(title: &'static str, value: String, count: usize, color: gpui::R
         .border_1()
         .border_color(rgb(theme::LINE))
         .child(Label::new(title).text_xs().text_color(rgb(theme::MUTED)))
-        .child(Label::new(value).text_lg().font_semibold().text_color(color))
-        .child(Label::new(format!("{count} 单")).text_xs().text_color(rgb(theme::MUTED)))
+        .child(
+            Label::new(value)
+                .text_lg()
+                .font_semibold()
+                .text_color(color),
+        )
+        .child(
+            Label::new(format!("{count} 单"))
+                .text_xs()
+                .text_color(rgb(theme::MUTED)),
+        )
 }

@@ -22,7 +22,6 @@ chrono = { version = "0.4", features = ["serde", "clock"] }
 rusqlite = { version = "0.32", features = ["bundled", "backup"] }
 anyhow = "1"
 tracing = "0.1"
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
 
 [profile.release]
 lto = "thin"

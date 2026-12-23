@@ -109,30 +109,30 @@ pub struct OrderQuery {
 
 impl OrderQuery {
     pub fn matches(&self, o: &OrderRow) -> bool {
-        if let Some(p) = &self.platform {
-            if &o.platform != p {
-                return false;
-            }
+        if let Some(p) = &self.platform
+            && &o.platform != p
+        {
+            return false;
         }
-        if let Some(s) = &self.state {
-            if &o.order_state != s {
-                return false;
-            }
+        if let Some(s) = &self.state
+            && &o.order_state != s
+        {
+            return false;
         }
-        if let Some(y) = self.year {
-            if o.year() != Some(y) {
-                return false;
-            }
+        if let Some(y) = self.year
+            && o.year() != Some(y)
+        {
+            return false;
         }
-        if let Some(m) = &self.month {
-            if o.month().as_deref() != Some(m.as_str()) {
-                return false;
-            }
+        if let Some(m) = &self.month
+            && o.month().as_deref() != Some(m.as_str())
+        {
+            return false;
         }
-        if let Some(b) = &self.biz_line {
-            if o.biz_line() != b {
-                return false;
-            }
+        if let Some(b) = &self.biz_line
+            && o.biz_line() != b
+        {
+            return false;
         }
         if let Some(q) = &self.keyword {
             let q = q.trim().to_lowercase();
@@ -151,7 +151,11 @@ impl OrderQuery {
     }
 
     pub fn effective_limit(&self) -> usize {
-        if self.limit == 0 { 500 } else { self.limit.clamp(1, 5000) }
+        if self.limit == 0 {
+            500
+        } else {
+            self.limit.clamp(1, 5000)
+        }
     }
 }
 
@@ -247,10 +251,10 @@ pub fn build_overview(orders: &[OrderRow]) -> Overview {
             }
             _ => ov.closed_count += 1,
         }
-        if let Some(m) = o.month() {
-            if o.order_state == "success" {
-                *months.entry(m).or_insert(0.0) += amount;
-            }
+        if let Some(m) = o.month()
+            && o.order_state == "success"
+        {
+            *months.entry(m).or_insert(0.0) += amount;
         }
         if let Some(y) = o.year() {
             years.insert(y);
@@ -264,10 +268,7 @@ pub fn build_overview(orders: &[OrderRow]) -> Overview {
     ov.paid = round2(ov.paid);
     ov.refunded = round2(ov.refunded);
     ov.net = round2(ov.paid - ov.refunded);
-    ov.by_month = months
-        .into_iter()
-        .map(|(m, v)| (m, round2(v)))
-        .collect();
+    ov.by_month = months.into_iter().map(|(m, v)| (m, round2(v))).collect();
     ov.by_platform = platforms
         .into_iter()
         .map(|(p, (c, v))| (p, c, round2(v)))

@@ -64,30 +64,30 @@ impl LogFilter {
     pub const DEFAULT_LIMIT: usize = 300;
 
     pub fn matches(&self, line: &LogLine) -> bool {
-        if let Some(level) = &self.level {
-            if !line.level.eq_ignore_ascii_case(level) {
-                return false;
-            }
+        if let Some(level) = &self.level
+            && !line.level.eq_ignore_ascii_case(level)
+        {
+            return false;
         }
-        if let Some(module) = &self.module {
-            if line.module != *module {
-                return false;
-            }
+        if let Some(module) = &self.module
+            && line.module != *module
+        {
+            return false;
         }
-        if let Some(outcome) = &self.outcome {
-            if line.outcome.as_deref() != Some(outcome.as_str()) {
-                return false;
-            }
+        if let Some(outcome) = &self.outcome
+            && line.outcome.as_deref() != Some(outcome.as_str())
+        {
+            return false;
         }
-        if let Some(trace) = &self.trace {
-            if line.trace_id.as_deref() != Some(trace.as_str()) {
-                return false;
-            }
+        if let Some(trace) = &self.trace
+            && line.trace_id.as_deref() != Some(trace.as_str())
+        {
+            return false;
         }
-        if let Some(label) = &self.label {
-            if !matches_label(line, label) {
-                return false;
-            }
+        if let Some(label) = &self.label
+            && !matches_label(line, label)
+        {
+            return false;
         }
         if let Some(q) = &self.query {
             let q = q.trim().to_lowercase();
@@ -138,7 +138,11 @@ pub fn parse_label(text: &str) -> Option<(&str, &str)> {
 
 pub fn labels_of(line: &LogLine) -> Vec<String> {
     if !line.labels.is_empty() {
-        return line.labels.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        return line
+            .labels
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect();
     }
     // 旧行缺 labels 时按同口径推导，与 logs/observability.ts 一致
     let mut out = Vec::new();
@@ -345,7 +349,10 @@ pub fn read_saved_views() -> Vec<SavedLogView> {
     let Ok(views) = serde_json::from_str::<Vec<SavedLogView>>(&raw) else {
         return Vec::new();
     };
-    views.into_iter().filter(|v| !v.name.trim().is_empty()).collect()
+    views
+        .into_iter()
+        .filter(|v| !v.name.trim().is_empty())
+        .collect()
 }
 
 pub fn upsert_saved_view(view: SavedLogView) -> Vec<SavedLogView> {
@@ -409,15 +416,15 @@ mod tests {
             .join("../../target/test-tmp")
             .join(format!(
                 "log-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
             ));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("app.jsonl");
-        let rows = vec![
+        let rows = [
             line("2026-12-23T10:00:00", "info", "采集完成", "catalog"),
             line("2026-12-23T10:00:01", "error", "采集失败", "catalog"),
             line("2026-12-23T10:00:02", "info", "订单导出", "orders"),

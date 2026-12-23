@@ -1,12 +1,5 @@
-# v2 的发布流水线：推 v* 标签即构建 1.8 起的双产物并挂到 GitHub Release。
-#
-# 产物：
-#   AI-Manager-<ver>-windows-x64-setup.exe   per-user 安装包（免管理员，卸载保留 data\）
-#   AI-Manager-<ver>-windows-x64-portable.zip 免安装 zip（解压即用）
-#
-# 版本号唯一真源是 Cargo.toml（发布驱动，见 AGENTS.md 第 5 节）：nsi 脚本在构建时
-# 从它读取版本，zip 名从 tag 读取；发版前只需改齐 Cargo.toml 与
-# package.json + package-lock.json，打同名 tag 再推。
+# LOOM 发布：推 v* 标签即构建单 exe 并生成 SHA256SUMS.txt
+
 name: release
 
 on:
@@ -22,85 +15,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@nightly
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            src-tauri
-            launcher
+          workspaces: loom
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - name: 测试门禁
+        run: cargo test --workspace
+        working-directory: loom
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
 
-      - name: 安装前端依赖
-        run: npm ci
+      - name: 构建 release 单 exe
+        run: cargo build --release --bin loom
+        working-directory: loom
 
-      # 打包前兜底跑一遍门禁：tag 一推产物就出去，本地忘跑测试时这里是最后一道闸
-      - name: 后端测试门禁
-        run: cargo test --lib --tests --features ts
-        working-directory: src-tauri
-
-      - name: 前端测试门禁
-        run: npm test
-
-      - name: 构建前端（dist 由 exe 运行时静态托管，是产物硬输入）
-        run: npm run build
-
-      # 浏览器形态：纯 axum 后端，无需任何 feature；前端走同级 dist/ 托管
-      - name: 构建 release 可执行
-        run: cargo build --release
-        working-directory: src-tauri
-
-      # 托盘启动器：独立 crate，管理后端生命周期
-      - name: 启动器测试门禁
-        run: cargo test
-        working-directory: launcher
-
-      - name: 构建启动器
-        run: cargo build --release
-        working-directory: launcher
-
-      # release/ 被 .gitignore 忽略，克隆里不存在；makensis 与 Compress-Archive
-      # 都不会自动建目录（表现为 NSIS 的 "Can't open output file"）
-      - name: 准备产物目录
-        run: New-Item -ItemType Directory -Force release | Out-Null
-
-      - name: 打 per-user 安装包
+      - name: 准备产物与校验和
         run: |
-          choco install nsis -y --no-progress
-          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /INPUTCHARSET UTF8 packaging\nsis\ai-manager.nsi
-
-      - name: 打免安装 zip
-        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
           $ver = "${{ github.ref_name }}".TrimStart('v')
-          $stage = Join-Path $env:RUNNER_TEMP "stage-$ver"
-          New-Item -ItemType Directory $stage | Out-Null
-          Copy-Item src-tauri\target\release\ai-manager.exe $stage
-          Copy-Item launcher\target\release\ai-manager-launcher.exe $stage
-          Copy-Item dist (Join-Path $stage 'dist') -Recurse
-          Copy-Item start.cmd $stage
-          Copy-Item packaging\nsis\README.txt $stage
-          Compress-Archive -Path "$stage\*" -DestinationPath "release\AI-Manager-$ver-windows-x64-portable.zip" -Force
-
-      - name: 生成校验和
-        run: |
-          Get-ChildItem release -File |
-            Where-Object { $_.Extension -in '.exe', '.zip' } |
-            ForEach-Object {
-              $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-              "$h  $($_.Name)"
-            } | Set-Content release\SHA256SUMS.txt -Encoding ascii
+          Copy-Item loom\target\release\loom.exe "release\LOOM-$ver-windows-x64.exe"
+          $h = (Get-FileHash "release\LOOM-$ver-windows-x64.exe" -Algorithm SHA256).Hash.ToLower()
+          "$h  LOOM-$ver-windows-x64.exe" | Set-Content release\SHA256SUMS.txt -Encoding ascii
           Get-Content release\SHA256SUMS.txt
 
       - name: 挂到 Release
         uses: softprops/action-gh-release@v2
         with:
-          # 描述不写变更内容；正式变更记录见 CHANGELOG.md
           generate_release_notes: false
           files: |
             release/*.exe
-            release/*.zip
             release/SHA256SUMS.txt

@@ -13,3 +13,5 @@ gpui-kit.workspace = true
 loom-core = { path = "../loom-core" }
 loom-ui = { path = "../loom-ui" }
 anyhow.workspace = true
+chrono.workspace = true
+tokio.workspace = true
