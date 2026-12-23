@@ -52,9 +52,6 @@ fn seed_sandbox_demo() {
             if k == 1 {
                 repo::set_note(&db, &iid, "演示用备注：绑定在测试机").unwrap();
             }
-            if k == 2 {
-                repo::set_enabled(&db, &iid, false).unwrap();
-            }
         }
     }
     println!("已写入 {} 条演示账号", demo.len() * 4);

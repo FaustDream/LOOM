@@ -114,7 +114,7 @@ pub fn start_detached(exe: &Path) -> Result<u32> {
 ///
 /// 这条路径不继承我们的控制台、环境块与工作目录：Electron 客户端在启动最早期
 /// 会 `AttachConsole(父进程)` 找控制台，父进程有控制台时它会挂在那里等输入，
-/// 永远进不到主界面（实测 ZCode：进程活着、一个子进程都没有、没有窗口）。
+/// 永远进不到主界面（实测：进程活着、一个子进程都没有、没有窗口）。
 /// 出问题时先走一次这条「和用户手动打开完全一样」的路。
 pub fn open_via_shell(exe: &Path) -> bool {
     if !exe.is_file() {
@@ -418,7 +418,7 @@ unsafe impl Sync for SingleInstance {}
 
 /// 静默执行一个程序并取回 stdout，超时直接杀掉。
 ///
-/// Qoder 的 `resources/umid/runtime-info.exe` 靠它产出设备标识；不弹控制台这条
+/// 某平台客户端的 `resources/umid/runtime-info.exe` 靠它产出设备标识；不弹控制台这条
 /// 红线仍然成立（`CREATE_NO_WINDOW`），只是这次需要读回输出。
 pub fn run_capture(exe: &Path, timeout: std::time::Duration) -> Result<String> {
     use std::os::windows::process::CommandExt;

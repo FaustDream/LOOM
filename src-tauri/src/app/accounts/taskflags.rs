@@ -123,9 +123,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open_at(&dir.path().join("app.db")).unwrap();
         seed(&db, "workbuddy:a", "workbuddy");
-        seed(&db, "qoder:b", "qoder");
+        seed(&db, "trae:b", "trae");
         // 签到缺省关：先显式打开，才谈得上「平台总闸否决账号级开」
-        for iid in ["workbuddy:a", "qoder:b"] {
+        for iid in ["workbuddy:a", "trae:b"] {
             set(&db, iid, Flags::from([("checkin".to_string(), true)])).unwrap();
         }
         assert!(
@@ -153,7 +153,7 @@ mod tests {
             "平台总闸关了，账号级打开也不能跑"
         );
         assert!(flags["workbuddy:a"]["credits"], "关一个任务不该牵连别的");
-        assert!(flags["qoder:b"]["checkin"], "别的平台不受影响");
+        assert!(flags["trae:b"]["checkin"], "别的平台不受影响");
     }
 
     #[test]

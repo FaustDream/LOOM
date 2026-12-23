@@ -42,14 +42,14 @@ describe('账号中心动作三态', () => {
     expect(all.credits.state).toBe('ready');
   });
 
-  it('刷新积分只看 credits：ZCode 没有签到也能刷积分', () => {
+  it('刷新积分只看 credits：额度型平台没有签到也能刷积分', () => {
     const matrix = matrixOf({
-      zcode: {
+      trae: {
         checkin: { available: false, enabled: false, note: '没有签到玩法' },
         credits: { available: true, enabled: true },
       },
     });
-    expect(resolveAction(matrix, 'credits', ['zcode']).state).toBe('ready');
+    expect(resolveAction(matrix, 'credits', ['trae']).state).toBe('ready');
   });
 
   it('平台支持但用户关掉了 → 保留按钮并给出可操作的原因', () => {

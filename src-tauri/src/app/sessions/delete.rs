@@ -39,9 +39,6 @@ pub(crate) fn platform_of(source: &str) -> Option<&'static str> {
     match source {
         "cn" => Some("workbuddy"),
         "intl" => Some("workbuddy_intl"),
-        "qoder_cn" => Some("qoder"),
-        "qoder_intl" => Some("qoder_intl"),
-        "zcode" => Some("zcode"),
         // CodeBuddy 只动文件，不需要关 IDE
         _ => None,
     }
@@ -206,12 +203,12 @@ pub fn purge(
         .titles_of(&targets)
         .unwrap_or_default();
 
-    // Trae 主库、Trae 插件日志、Qoder 插件 JSONL 都不适合由本工具直接删：
+    // Trae 主库、Trae 插件日志都不适合由本工具直接删：
     // 只在本地记墓碑，索引行保留，靠 hidden 过滤。
     let mut handled: Vec<preview::Target> = Vec::new();
     let mut hidden: Vec<String> = Vec::new();
     for (key, target) in &targets {
-        if target.kind == "trae" || target.kind == "trae_plugin" || target.kind == "qoder_plugin" {
+        if target.kind == "trae" || target.kind == "trae_plugin" {
             let outcome = match crate::app::sessions::marks::hide(db, std::slice::from_ref(key)) {
                 Ok(_) => {
                     report.deleted += 1;
@@ -438,102 +435,7 @@ pub(crate) fn purge_codebuddy(roots: &Roots, target: &preview::Target) -> Result
     Ok((1, size))
 }
 
-// ------------------------------------------------------------------ Qoder / ZCode
-
-pub(crate) fn purge_sqlite(
-    roots: &Roots,
-    target: &preview::Target,
-    kind: &str,
-) -> Result<(usize, i64)> {
-    let path = if kind == "qoder" {
-        roots
-            .qoder(target.source_key == "qoder_intl")
-            .join("main.sqlite")
-    } else {
-        roots.zcode().join("cli").join("db").join("db.sqlite")
-    };
-    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)
-        .map_err(|e| AppError::new(ErrorKind::Sqlite, format!("打开会话库失败：{e}")))?;
-    checkpoint(&conn)?;
-
-    // 主表的主键两边不一样：Qoder 是 chat_sessions.session_id，ZCode 是 session.id
-    let (main_table, main_key) = if kind == "qoder" {
-        ("chat_sessions", "session_id")
-    } else {
-        ("session", "id")
-    };
-
-    // ZCode 的正文在 part 表，按 message_id 关联；先删它，再删 message
-    if kind == "zcode" {
-        let _ = conn.execute(
-            "DELETE FROM part
-             WHERE message_id IN (SELECT id FROM message WHERE session_id = ?1)",
-            [&target.session_id],
-        );
-    }
-    for table in tables_with_column(&conn, "session_id") {
-        if table == main_table {
-            continue;
-        }
-        let _ = conn.execute(
-            &format!("DELETE FROM \"{table}\" WHERE session_id = ?1"),
-            [&target.session_id],
-        );
-    }
-    let _ = conn.execute(
-        &format!("DELETE FROM \"{main_table}\" WHERE {main_key} = ?1"),
-        [&target.session_id],
-    );
-    checkpoint(&conn)?;
-
-    // ZCode 的会话还散落在 `cli/` 下（agents / artifacts / rollout），一并删掉
-    let mut count = 0usize;
-    let mut size = 0i64;
-    if kind == "zcode" {
-        for path in
-            crate::app::sessions::sources::others::zcode_artifacts(roots, &target.session_id)
-        {
-            size += crate::app::fsx::dir_size(&path);
-            crate::app::fsx::remove_path(&path).map_err(|e| {
-                AppError::new(
-                    ErrorKind::Io,
-                    format!("会话文件删不掉（{}）：{}", path.display(), e.message),
-                )
-            })?;
-            count += 1;
-        }
-    }
-    Ok((count, size))
-}
-
 // ------------------------------------------------------------------ SQL 小工具
-
-fn tables_with_column(conn: &Connection, column: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let Ok(mut stmt) = conn.prepare("SELECT name FROM sqlite_master WHERE type='table'") else {
-        return out;
-    };
-    let names: Vec<String> = stmt
-        .query_map([], |row| row.get::<_, String>(0))
-        .map(|rows| rows.flatten().collect())
-        .unwrap_or_default();
-    for name in names {
-        if name.starts_with("sqlite_") || name.contains("_fts") {
-            continue;
-        }
-        let ok = conn
-            .prepare(&format!("PRAGMA table_info(\"{name}\")"))
-            .and_then(|mut stmt| {
-                stmt.query_map([], |row| row.get::<_, String>(1))
-                    .map(|rows| rows.flatten().any(|c| c == column))
-            })
-            .unwrap_or(false);
-        if ok {
-            out.push(name);
-        }
-    }
-    out
-}
 
 fn read_json(path: &Path) -> Option<Value> {
     let text = std::fs::read_to_string(path).ok()?;

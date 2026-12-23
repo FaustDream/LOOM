@@ -152,7 +152,7 @@ fn judge(
     let after_exp = after.expires_ms();
 
     // 三个字段任一变化都算「客户端续过」——只看到期时间会漏掉
-    // 「token 换了但平台没回到期时间」的平台（Qoder 就是这种）
+    // 「token 换了但平台没回到期时间」的平台
     let changed = after.token != before.token
         || after.refresh() != before.refresh
         || match (before.expires, after_exp) {
@@ -526,8 +526,8 @@ mod tests {
     #[test]
     fn missing_credential_is_auth_expired_not_a_panic() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a");
-        let err = refresh_credential(&db, "qoder:a").unwrap_err();
+        seed(&db, "trae:a");
+        let err = refresh_credential(&db, "trae:a").unwrap_err();
         assert_eq!(err.kind, ErrorKind::AuthExpired);
     }
 
@@ -545,11 +545,11 @@ mod tests {
     #[test]
     fn unchanged_valid_credential_is_up_to_date_not_skipped() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a");
+        seed(&db, "trae:a");
         let c = cred("tk", &iso_from_ms(now_ms() + 10 * DAY_MS));
-        save(&db, "qoder:a", &c);
+        save(&db, "trae:a", &c);
 
-        let out = refresh_credential(&db, "qoder:a").unwrap();
+        let out = refresh_credential(&db, "trae:a").unwrap();
 
         assert_eq!(
             out.state,
@@ -564,14 +564,14 @@ mod tests {
     #[test]
     fn expired_after_refresh_needs_reauth() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a");
+        seed(&db, "trae:a");
         let c = cred("tk", "2000-01-01T00:00:00Z");
-        save(&db, "qoder:a", &c);
+        save(&db, "trae:a", &c);
 
-        let out = refresh_credential(&db, "qoder:a").unwrap();
+        let out = refresh_credential(&db, "trae:a").unwrap();
 
         assert_eq!(out.state, RefreshCredentialState::NeedReauth);
-        assert!(out.message.contains("重新授权"));
+        assert!(out.message.contains("客户端"));
     }
 
     /// Trae 没有应用内登录入口，话术必须改成「去客户端登录」，否则用户找不到按钮
@@ -639,10 +639,10 @@ mod tests {
     #[test]
     fn days_left_is_negative_after_expiry() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a");
+        seed(&db, "trae:a");
         let c = cred("tk", "2000-01-01T00:00:00Z");
-        save(&db, "qoder:a", &c);
-        let out = refresh_credential(&db, "qoder:a").unwrap();
+        save(&db, "trae:a", &c);
+        let out = refresh_credential(&db, "trae:a").unwrap();
         assert!(out.days_left.unwrap() < 0);
     }
 
@@ -650,17 +650,17 @@ mod tests {
     #[test]
     fn batch_counts_unsupported_separately() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a");
+        seed(&db, "trae:a");
         seed(&db, "unknown:b");
         save(
             &db,
-            "qoder:a",
+            "trae:a",
             &cred("tk", &iso_from_ms(now_ms() + 5 * DAY_MS)),
         );
         save(&db, "unknown:b", &cred("tk", "2099-01-01T00:00:00Z"));
 
         let report =
-            refresh_credentials(&db, &["qoder:a".to_string(), "unknown:b".to_string()]).unwrap();
+            refresh_credentials(&db, &["trae:a".to_string(), "unknown:b".to_string()]).unwrap();
 
         assert_eq!(report.total, 2);
         assert_eq!(report.unsupported, 1);
@@ -673,16 +673,16 @@ mod tests {
     #[test]
     fn batch_missing_credential_does_not_stop_the_rest() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:none");
-        seed(&db, "qoder:ok");
+        seed(&db, "trae:none");
+        seed(&db, "trae:ok");
         save(
             &db,
-            "qoder:ok",
+            "trae:ok",
             &cred("tk", &iso_from_ms(now_ms() + 5 * DAY_MS)),
         );
 
         let report =
-            refresh_credentials(&db, &["qoder:none".to_string(), "qoder:ok".to_string()]).unwrap();
+            refresh_credentials(&db, &["trae:none".to_string(), "trae:ok".to_string()]).unwrap();
 
         assert_eq!(report.failed, 1);
         assert_eq!(report.up_to_date, 1);

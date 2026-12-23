@@ -21,18 +21,13 @@ pub mod codebuddy;
 pub mod doubao;
 pub mod hints;
 pub mod ima;
-pub mod qoder;
 pub mod trae;
 pub mod workbuddy;
-pub mod zclaim;
-pub mod zcode;
 
 pub use doubao::DoubaoProvider;
 pub use ima::ImaProvider;
-pub use qoder::QoderProvider;
 pub use trae::TraeProvider;
 pub use workbuddy::WorkBuddyProvider;
-pub use zcode::ZCodeProvider;
 
 #[derive(Debug)]
 /// 切换登录的结果。`backup` 是写前备份的位置，界面要能告诉用户「后悔了去哪找」。
@@ -119,7 +114,7 @@ pub trait Provider: Send + Sync {
     }
 
     // ---- 以下是 P3 加的接口：默认实现一律「不支持」，各家按需覆盖 ----
-    /// 平台本身有没有签到玩法。WorkBuddy 国际版与 ZCode 都没有，只查积分。
+    /// 平台本身有没有签到玩法。WorkBuddy 国际版没有，只查积分。
     fn requires_checkin(&self) -> bool {
         true
     }
@@ -127,7 +122,7 @@ pub trait Provider: Send + Sync {
     fn live_credit(&self) -> bool {
         false
     }
-    /// 契约 4 的冷却口径：`0` = 自然日（次日 0 点可签），`24` = 上次签到 + 24h（Qoder）。
+    /// 契约 4 的冷却口径：`0` = 自然日（次日 0 点可签），`24` = 上次签到 + 24h。
     /// 活动制平台的下次可签时刻由接口下发，这个值只做接口没给时的本地推算兜底。
     fn cooldown_hours(&self) -> u32 {
         0
@@ -190,19 +185,6 @@ pub trait Provider: Send + Sync {
         ))
     }
 
-    /// 可领取的活动套餐（ZCode）。默认不支持，其他平台不需要实现。
-    /// 领取本身不在 trait 里：它要等界面完成安全验证，编排在 `zcode::claim`。
-    async fn claim_plans(
-        &self,
-        _cred: &Credential,
-        _http: &dyn Http,
-    ) -> Result<Vec<crate::app::providers::zclaim::ClaimPlan>> {
-        Err(AppError::new(
-            ErrorKind::Unsupported,
-            format!("{} 没有可领取的活动套餐", self.label()),
-        ))
-    }
-
     // ---- 猫猫旅行（WorkBuddy 国内版专属；其他平台保持「不支持」）----
     /// 平台是否有猫猫旅行玩法。默认没有，平台适配器按需覆盖。
     fn travel_supported(&self) -> bool {
@@ -261,11 +243,8 @@ pub trait Provider: Send + Sync {
 /// `all` / `for_iid` / `for_platform` 共用；新增平台只改这一处，三边不会再漂移。
 fn make(client_key: &str) -> Option<Box<dyn Provider>> {
     match client_key {
-        "qoder" => Some(Box::new(QoderProvider::new(false))),
-        "qoder_intl" => Some(Box::new(QoderProvider::new(true))),
         "workbuddy" => Some(Box::new(WorkBuddyProvider::new(false))),
         "workbuddy_intl" => Some(Box::new(WorkBuddyProvider::new(true))),
-        "zcode" => Some(Box::new(ZCodeProvider::new())),
         "trae" => Some(Box::new(TraeProvider::new())),
         // 豆包没有可读的本地登录态：账号靠「粘贴 Cookie」添加（accounts::cookie），
         // 扫描恒为 0。列在这里是为了让「刷新积分」能找到实现（豆包不签到）。
@@ -278,11 +257,8 @@ fn make(client_key: &str) -> Option<Box<dyn Provider>> {
 /// 全部 Provider。顺序 = 扫描顺序 = 新账号首次入表时的排序。
 pub fn all() -> Vec<Box<dyn Provider>> {
     [
-        "qoder",
-        "qoder_intl",
         "workbuddy",
         "workbuddy_intl",
-        "zcode",
         "trae",
         "doubao",
         "ima",
@@ -325,24 +301,21 @@ pub fn client_key_of(iid: &str) -> &str {
 /// **切换登录的统一入口**：按平台分发到各自的实现。
 /// 一家一个函数，不做巨型 match——每家的写入面差异太大（信封 / 档案包 / 整份 JSON）。
 ///
-/// 对外承诺的范围（只对 WorkBuddy 含 CodeBuddy 系、ZCode 开放）由 `app::features`
+/// 对外承诺的范围（只对 WorkBuddy 含 CodeBuddy 系开放）由 `app::features`
 /// 从能力表裁出，调用方 `accounts::switch` 在关客户端之前就会拒绝范围外的平台；
 /// 这里的分支保留是为了适配器仍能通过编译期检查与单测覆盖。
 pub fn switch(
     iid: &str,
     account_id: &str,
     name: &str,
-    cred: &crate::app::accounts::credential::Credential,
+    _cred: &crate::app::accounts::credential::Credential,
 ) -> Result<SwitchOutcome> {
     match platform_of(iid) {
-        Some("qoder") => qoder::switch_to(&QoderProvider::new(false), account_id, name, cred),
-        Some("qoder_intl") => qoder::switch_to(&QoderProvider::new(true), account_id, name, cred),
         Some("workbuddy") => workbuddy::switch_to(
             &WorkBuddyProvider::new(is_intl_account(iid)),
             account_id,
             name,
         ),
-        Some("zcode") => zcode::switch_to(&ZCodeProvider::new(), account_id, name, cred),
         Some("trae") => Err(crate::app::error::AppError::new(
             ErrorKind::Unsupported,
             "Trae 的登录态是设备绑定的加密格式，无法安全写回。请在 Trae 客户端里手动切换账号。",
@@ -360,7 +333,6 @@ mod tests {
 
     #[test]
     fn iid_routes_to_the_right_variant() {
-        assert_eq!(for_iid("qoder_intl:abc").unwrap().platform(), "qoder_intl");
         assert_eq!(
             for_iid("workbuddy:abc@intl").unwrap().label(),
             "WorkBuddy 国际版"
@@ -377,7 +349,7 @@ mod tests {
         // 关/启客户端必须按版本走：只拿平台前缀会把国际版操作到国内版上
         assert_eq!(client_key_of("workbuddy:abc@intl"), "workbuddy_intl");
         assert_eq!(client_key_of("workbuddy:abc"), "workbuddy");
-        assert_eq!(client_key_of("qoder_intl:abc"), "qoder_intl");
+        assert_eq!(client_key_of("trae:abc"), "trae");
         assert_eq!(client_key_of(""), "");
     }
 

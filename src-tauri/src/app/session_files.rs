@@ -91,12 +91,6 @@ fn specs(roots: &Roots) -> Vec<Spec> {
     out.push(spec("CodeBuddy", "附属记录", cb_home.join("projects"), false));
     out.push(spec("CodeBuddy", "日志", cb_home.join("logs"), false));
 
-    for (label, intl) in [("Qoder CN", false), ("Qoder 国际版", true)] {
-        out.push(spec(label, "会话库", roots.qoder(intl).join("main.sqlite"), true));
-        let plugin = roots.qoder_plugin(intl);
-        out.push(spec(label, "会话正文", plugin.join("cache").join("projects"), false));
-    }
-
     for (label, cn) in [("Trae CN", true), ("Trae 国际版", false)] {
         let base = roots.trae(cn);
         out.push(spec(label, "会话库", base.join("User").join("globalStorage").join("state.vscdb"), true));
@@ -108,19 +102,6 @@ fn specs(roots: &Roots) -> Vec<Spec> {
     let mars = roots.trae_plugin();
     out.push(spec("Trae CN 插件", "会话正文", mars.join("ai-chat").join("AppData"), false));
     out.push(spec("Trae CN 插件", "日志", mars.join("logs"), false));
-
-    let zcode = roots.zcode().join("cli");
-    out.push(spec("ZCode", "会话库", zcode.join("db").join("db.sqlite"), true));
-    for (group, sub) in [
-        ("会话正文", "rollout"),
-        ("附属记录", "agents"),
-        ("附属记录", "artifacts"),
-        ("附属记录", "exec"),
-        ("附属记录", "memories"),
-        ("日志", "log"),
-    ] {
-        out.push(spec("ZCode", group, zcode.join(sub), false));
-    }
 
     let doubao = roots
         .localappdata

@@ -16,8 +16,6 @@ pub async fn account_list(
             let mut rows = crate::app::accounts::repo::list(&db)?;
             // 余额 / 今日已签 从库里补出来：重扫与重启都不会把它们冲掉（契约 21）
             crate::app::checkin::store::hydrate(&db, &mut rows, &crate::app::clock::SystemClock);
-            // ZCode 的额度读数挂在账号行上：最近一次刷新的结果，没刷过就是空
-            crate::app::zcode::quota::decorate(&db, &mut rows);
             // 脱敏在出口做一次：前端不必各自实现，也就不会有人漏掉
             for row in &mut rows {
                 row.name = row.display_name();
@@ -186,21 +184,6 @@ pub async fn account_usage(
         .await
         .map_err(|e| err_text(AppError::new(ErrorKind::Io, e.to_string())))?
         .map_err(err_text)
-}
-
-/// 启用/停用账号：只影响自动签到与自动积分轮询，手动单账号操作仍可执行。
-pub async fn account_set_enabled(
-    state: &AppState,
-    iid: String,
-    enabled: bool,
-) -> std::result::Result<bool, String> {
-    let db = state.db.clone();
-    crate::app::runtime::blocking(move || {
-        crate::app::accounts::repo::set_enabled(&db, &iid, enabled)
-    })
-    .await
-    .map_err(|e| err_text(AppError::new(ErrorKind::Io, e.to_string())))?
-    .map_err(err_text)
 }
 
 pub async fn account_reorder(

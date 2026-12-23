@@ -63,7 +63,7 @@ pub use refresh::{refresh_all, refresh_status, RefreshReport};
 /// 推送**一行**账号的最新视图。批量动作里每完成一个账号就发一次，
 /// 界面据此逐行更新，不必等整批结束才看到变化。
 ///
-/// 口径与 `account_list` 完全一致（hydrate → ZCode 额度读数 → 脱敏 → 登录态装饰 → CodeBuddy 落位），
+/// 口径与 `account_list` 完全一致（hydrate → 脱敏 → 登录态装饰 → CodeBuddy 落位），
 /// 否则实时推来的行和随后整表重取的行会闪一下不一样的值。
 /// 事件是刷新提示不是可靠队列：读不到账号就静默跳过，不影响主流程。
 pub async fn emit_account(db: Arc<Db>, iid: &str) {
@@ -76,7 +76,6 @@ pub async fn emit_account(db: Arc<Db>, iid: &str) {
         };
         let one = std::slice::from_mut(&mut row);
         crate::app::checkin::store::hydrate(&read_db, one, &crate::app::clock::SystemClock);
-        crate::app::zcode::quota::decorate(&read_db, one);
         Ok::<_, AppError>(Some(row))
     })
     .await;

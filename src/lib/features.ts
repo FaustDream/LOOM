@@ -20,8 +20,6 @@ export const FEATURE_RENEW = 'renew';
 export const FEATURE_SWITCH = 'switch';
 /** 切换 CodeBuddy IDE 的登录态（只有 WorkBuddy 国内版账号能写） */
 export const FEATURE_SWITCH_IDE = 'switch_ide';
-/** 切换 IntelliJ IDEA 里 CodeBuddy 插件的登录态（同上） */
-export const FEATURE_SWITCH_IDEA = 'switch_idea';
 export const FEATURE_RESTORE = 'restore';
 export const FEATURE_TRAVEL = 'travel';
 

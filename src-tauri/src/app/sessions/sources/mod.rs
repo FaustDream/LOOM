@@ -5,8 +5,6 @@
 //! 所以 WorkBuddy 的指纹里带上当前 uid。
 
 pub mod codebuddy;
-pub mod others;
-pub mod qoder_plugin;
 pub mod trae;
 pub mod trae_plugin;
 pub mod wb;
@@ -107,13 +105,7 @@ pub fn sources(roots: &Roots) -> Vec<SourceInfo> {
             present: src.dirs.iter().any(|(_, dir)| dir.is_dir()),
         });
     }
-    for info in others::sources(roots) {
-        out.push(info);
-    }
     for info in trae::sources(roots) {
-        out.push(info);
-    }
-    for info in qoder_plugin::sources(roots) {
         out.push(info);
     }
     for info in trae_plugin::sources(roots) {
@@ -148,17 +140,10 @@ pub fn scan_one(
             .map(|(_, label, _)| *label)
             .unwrap_or(key);
         trae::scan(roots, key, label, errors)
-    } else if key == "qoder_plugin_cn" || key == "qoder_plugin_intl" {
-        let label = qoder_plugin::EDITIONS
-            .iter()
-            .find(|(edition, _, _)| *edition == key)
-            .map(|(_, label, _)| *label)
-            .unwrap_or(key);
-        qoder_plugin::scan(roots, key, label, errors)
     } else if key == "trae_plugin_cn" {
         trae_plugin::scan(roots, key, "Trae CN 插件", errors)
     } else {
-        others::scan_one(roots, key, errors)
+        Vec::new()
     };
 
     // 只回收「本轮真正扫成功的 WB 来源」：缓存键只有 WB 系在写，其他来源没有条目；

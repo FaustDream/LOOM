@@ -84,7 +84,7 @@ describe('errMsg 的网络与本机指引', () => {
 // 执行动作的详情：要能回答「当时到底传了什么、回来的是什么」，而不是一串占位符。
 describe('argsSummary', () => {
   it('数组摊开列出元素，不再退化成「N 项」', () => {
-    expect(argsSummary({ iids: ['workbuddy:a', 'qoder:b'] })).toBe('iids=[workbuddy:a, qoder:b]');
+    expect(argsSummary({ iids: ['workbuddy:a', 'trae:b'] })).toBe('iids=[workbuddy:a, trae:b]');
   });
 
   it('超长数组只列前 8 项并说明总数', () => {
@@ -100,8 +100,8 @@ describe('argsSummary', () => {
       'token=*** secret=*** iid=workbuddy:a',
     );
     // 领取活动随请求提交的验证码票据是一次性凭据，同样不能落进长期留存的执行动作
-    expect(argsSummary({ iid: 'zcode:a', planId: 'p1', captchaParam: 'ticket-xyz' })).toBe(
-      'iid=zcode:a planId=p1 captchaParam=***',
+    expect(argsSummary({ iid: 'trae:a', planId: 'p1', captchaParam: 'ticket-xyz' })).toBe(
+      'iid=trae:a planId=p1 captchaParam=***',
     );
   });
 

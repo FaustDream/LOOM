@@ -23,7 +23,7 @@ pub struct AccountIdentity {
     pub has_secret: bool,
 }
 
-/// CodeBuddy 一端（IDE 或插件）的现状。
+/// CodeBuddy IDE 端的现状。
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../src/lib/types/"))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -43,7 +43,6 @@ pub struct AccountCodebuddy {
     /// CodeBuddy 侧的账号标识（与票据里的 uid 相同）
     pub id: String,
     pub ide: CodebuddyEnd,
-    pub plugin: CodebuddyEnd,
 }
 
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -66,8 +65,6 @@ pub struct AccountView {
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub expires_at: Option<i64>,
     pub has_secret: bool,
-    /// 是否参与自动签到/积分轮询。手动单账号操作仍可执行。
-    pub enabled: bool,
     /// 最近一次成功拉取状态/积分的时刻
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub last_ok_at: Option<i64>,
@@ -83,7 +80,7 @@ pub struct AccountView {
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub checked_at: Option<i64>,
     pub balance: Option<f64>,
-    /// 额度型平台（ZCode）：窗口名 → **已用**百分比
+    /// 额度型平台：窗口名 → **已用**百分比
     pub quota: BTreeMap<String, f64>,
     /// 配额快照时刻。空 = 从没刷过，界面不该把空配额当成「没有额度」
     #[cfg_attr(feature = "ts", ts(type = "number | null"))]
@@ -102,14 +99,12 @@ pub struct AccountView {
     /// 登录态：由 `login_state::decorate` 按**各平台自己声明的凭据形态**算出来。
     /// `None` = 这条路径没做装饰（诊断/导出），界面回落旧日期渲染，不猜。
     pub login: Option<crate::types::AccountLoginState>,
-    /// WorkBuddy 国内版账号在 CodeBuddy 侧的落点（IDE 与插件各自的登录态）；其它平台为 `None`。
+    /// WorkBuddy 国内版账号在 CodeBuddy IDE 侧的落点；其它平台为 `None`。
     pub codebuddy: Option<AccountCodebuddy>,
-    /// ZCode 账号的额度总览（每套餐每模型的用量行）；没刷过或其它平台为 `None`。
-    pub zcode_quota: Option<crate::app::zcode::types::ZcodeQuotaOverview>,
 }
 
 impl AccountView {
-    /// 展示用昵称。**某些平台的昵称本身就是完整手机号**（实测 ZCode 有账号如此），
+    /// 展示用昵称。**某些平台的昵称本身就是完整手机号**（实测有账号如此），
     /// 而 AGENTS §6 只写了「界面显示昵称、不显示 uid」——没人想到昵称可能就是 uid。
     /// 这里只改展示，不动库里的原值：脱敏是显示规则，不是数据规则。
     ///
@@ -137,7 +132,6 @@ impl AccountView {
             requires_checkin: identity.requires_checkin,
             expires_at: identity.expires_at,
             has_secret: identity.has_secret,
-            enabled: true,
             note: None,
             last_ok_at: None,
             last_fail_at: None,
@@ -155,7 +149,6 @@ impl AccountView {
             error: None,
             login: None,
             codebuddy: None,
-            zcode_quota: None,
         }
     }
 
@@ -180,10 +173,10 @@ impl AccountView {
     }
 }
 
-/// 把两端现状按 uid 对到各行上（`AccountView.codebuddy` 的唯一填充点）。
+/// 把 CodeBuddy IDE 现状按 uid 对到各行上（`AccountView.codebuddy` 的唯一填充点）。
 ///
 /// `statuses` 是 `codebuddy::statuses` 的一次完整读取：调用方整批只读一遍再传进来，
-/// 这里不再碰盘。`ide` 取 `software` 端、`plugin` 取 `idea` 端；`is_current` 只认 uid 相等——
+/// 这里不再碰盘。`is_current` 只认 uid 相等——
 /// 端上登着别的号时 `has_login` 为真而 `is_current` 为假，界面据此给「切到本账号」。
 pub(super) fn apply_codebuddy(rows: &mut [AccountView], statuses: &[CodebuddyTargetStatus]) {
     for row in rows {
@@ -199,14 +192,8 @@ pub(super) fn apply_codebuddy(rows: &mut [AccountView], statuses: &[CodebuddyTar
                 is_current: current == Some(uid.as_str()),
             }
         };
-        // 先算两端再交出 uid：结构体字段按书写顺序求值，`id: uid` 先 move 会让后面的闭包借不到
         let ide = end("software");
-        let plugin = end("idea");
-        row.codebuddy = Some(AccountCodebuddy {
-            id: uid,
-            ide,
-            plugin,
-        });
+        row.codebuddy = Some(AccountCodebuddy { id: uid, ide });
     }
 }
 
@@ -371,36 +358,32 @@ mod tests {
         }
     }
 
-    fn landing(id: &str, ide: CodebuddyEnd, plugin: CodebuddyEnd) -> Option<AccountCodebuddy> {
+    fn landing(id: &str, ide: CodebuddyEnd) -> Option<AccountCodebuddy> {
         Some(AccountCodebuddy {
             id: id.into(),
             ide,
-            plugin,
         })
     }
 
-    /// 国内版行按 uid 对号：IDE 端登的就是本账号，插件端装了但登着别人。
+    /// 国内版行按 uid 对号：IDE 端登的就是本账号。
     #[test]
     fn codebuddy_landing_maps_each_end_by_uid() {
         let mut rows = vec![
             AccountView::new(identity("workbuddy:u1", "甲"), 0),
             AccountView::new(identity("workbuddy:u2", "乙"), 1),
         ];
-        let statuses = vec![
-            end_status("software", true, Some("u1")),
-            end_status("idea", true, Some("u9")),
-        ];
+        let statuses = vec![end_status("software", true, Some("u1"))];
 
         apply_codebuddy(&mut rows, &statuses);
 
         assert_eq!(
             rows[0].codebuddy,
-            landing("u1", end(true, true, true), end(true, true, false))
+            landing("u1", end(true, true, true))
         );
         assert_eq!(
             rows[1].codebuddy,
-            landing("u2", end(true, true, false), end(true, true, false)),
-            "两端登的都不是 u2：有登录，但不是本账号"
+            landing("u2", end(true, true, false)),
+            "IDE 端登的不是 u2：有登录，但不是本账号"
         );
     }
 
@@ -413,13 +396,7 @@ mod tests {
             AccountView::new(identity("workbuddy:u1", "国内版"), 2),
         ];
 
-        apply_codebuddy(
-            &mut rows,
-            &[
-                end_status("software", true, Some("u1")),
-                end_status("idea", false, None),
-            ],
-        );
+        apply_codebuddy(&mut rows, &[end_status("software", true, Some("u1"))]);
 
         assert!(
             rows[0].codebuddy.is_none(),
@@ -428,7 +405,7 @@ mod tests {
         assert!(rows[1].codebuddy.is_none(), "其它平台不挂落位");
         assert_eq!(
             rows[2].codebuddy,
-            landing("u1", end(true, true, true), end(false, false, false))
+            landing("u1", end(true, true, true))
         );
     }
 
@@ -437,17 +414,11 @@ mod tests {
     fn codebuddy_end_without_login_is_never_current() {
         let mut rows = vec![AccountView::new(identity("workbuddy:u1", "甲"), 0)];
 
-        apply_codebuddy(
-            &mut rows,
-            &[
-                end_status("software", false, None),
-                end_status("idea", true, None),
-            ],
-        );
+        apply_codebuddy(&mut rows, &[end_status("software", false, None)]);
 
         assert_eq!(
             rows[0].codebuddy,
-            landing("u1", end(false, false, false), end(true, false, false))
+            landing("u1", end(false, false, false))
         );
     }
 
@@ -466,7 +437,7 @@ mod tests {
 
         assert_eq!(
             rows[0].codebuddy,
-            landing("u1", end(false, false, false), end(false, false, false))
+            landing("u1", end(false, false, false))
         );
         assert!(rows[1].codebuddy.is_none());
         // 没有国内版行时一次盘都不该读：空切片照样安全返回

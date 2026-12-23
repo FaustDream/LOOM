@@ -1,4 +1,4 @@
-// 额度进度条：WorkBuddy 与 ZCode 共用同一套表达。
+// 额度进度条：WorkBuddy 使用。
 //
 // 语义固定为「剩余」：数值越小条越短，用完就是一条空槽。两处都按剩余百分比传值，
 // 不再各自决定「画已用还是画剩余」。
@@ -42,7 +42,7 @@ export function Meter({
       aria-valuetext={`剩余 ${Math.round(left)}%`}
       data-tone={tone}
       className={cn(
-        // 两处统一 10px：比原先 WorkBuddy 的 6px 更有存在感，又不到 ZCode 原来 14px 的笨重
+        // 统一 10px：比原先 WorkBuddy 的 6px 更有存在感
         'meter relative h-2.5 w-full overflow-hidden rounded-full bg-line',
         className,
       )}

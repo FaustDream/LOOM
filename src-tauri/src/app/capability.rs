@@ -104,33 +104,15 @@ const LIMITS: &[(&str, &str, &str, Option<&str>)] = &[
         Some("需要完整会话时，在 Trae 里导出，或保留旧版数据。"),
     ),
     (
-        "Qoder",
-        "只做扫描、签到与积分查询",
-        "「切换登录」目前只对 WorkBuddy（含 CodeBuddy 系）与 ZCode 开放；Qoder 账号可以在本应用里看完余额与签到，但不改写它的客户端登录态。",
-        Some("需要换号时在 Qoder 客户端里登录一次，再回来点「刷新凭据」，扫描会自动入库。"),
-    ),
-    (
         "WorkBuddy 国际版",
         "没有签到玩法，也不显示批次到期",
         "国际版只有积分查询；批次到期接口不提供可靠字段，所以国际版不显示到期日。",
         None,
     ),
     (
-        "ZCode",
-        "额度型平台，不是积分余额",
-        "显示各额度窗口的已用百分比；活动奖励要在账号详情页手动领取。令牌不含到期时间，登录态列只能说「未知」。",
-        None,
-    ),
-    (
-        "ZCode",
-        "会话不区分账号，无需恢复对话",
-        "ZCode 的本地会话库换号共用一份，历史会话本来就全部可见；只有 WorkBuddy 需要把会话归属改到当前账号。",
-        None,
-    ),
-    (
         "CodeBuddy",
         "账号体系跟随 WorkBuddy",
-        "不单独登录：用 WorkBuddy 国内版档案切换 CodeBuddy IDE 与 IDEA 插件的登录态，不支持国际版账号；「恢复对话」跟着 WorkBuddy 账号走。",
+        "不单独登录：用 WorkBuddy 国内版档案切换 CodeBuddy IDE 的登录态，不支持国际版账号；「恢复对话」跟着 WorkBuddy 账号走。",
         None,
     ),
     (
@@ -140,7 +122,7 @@ const LIMITS: &[(&str, &str, &str, Option<&str>)] = &[
         None,
     ),
     (
-        "Trae / Qoder / WorkBuddy",
+        "Trae / WorkBuddy",
         "积分刷新不观察签到状态",
         "这几家的积分接口与签到状态接口是分开的。为了填一个状态字段去高频打状态端点，等于把 5 分钟一轮的积分刷新变成脚本样本，所以积分刷新不带签到结论。",
         Some("已签结论来自真实签到提交或本地当日标记；在官方客户端签过的号，点一次「签到 · 积分」会由平台返回「已签」并补上本地标记。"),
@@ -150,30 +132,6 @@ const LIMITS: &[(&str, &str, &str, Option<&str>)] = &[
         "Cookie 粘贴制，本工具不代签",
         "登录态由你从浏览器粘贴，一份 Cookie 一个账号、多号并存互不覆盖；本工具不重扫客户端也不写回。领取接口会被风控，签到请去豆包客户端。平台口径的额度是累计体验额度（含已消耗），不是剩余可用。",
         Some("Cookie 失效时重新粘贴一次；签到与领取在豆包客户端里做。"),
-    ),
-    (
-        "滴答清单",
-        "子任务有两种，能力不同",
-        "「清单子项」（items）是任务内部的勾选条目，本工具可直接增删改勾选；「真父子任务」（parentId）的子任务本身是完整任务，本工具可在同清单内选父任务。父子关系要求父子同清单，跨清单挂父会被平台拒绝。",
-        Some("要建独立的下级任务：在父任务的操作列点「+」；要拆成勾选清单：在编辑器里加「清单子项」。"),
-    ),
-    (
-        "滴答清单",
-        "已完成任务按时间区间取，跨清单聚合有窗口",
-        "开放平台不提供「全部历史任务」端点：已完成任务按清单 + 完成时间区间取（单次上限 200），跨清单未完成任务只覆盖平台给的最近窗口。更早的任务查不到不等于丢了。",
-        Some("要看更早的任务：把归档区间放长，或在滴答客户端里看。"),
-    ),
-    (
-        "滴答清单",
-        "删除没有回收站；批量删除不可撤销",
-        "平台没有恢复接口。单条删除后本工具给一次「按原字段重建」的撤销窗口，重建后任务 id 会变，原有父子关系需在客户端复核；批量删除不提供撤销。",
-        None,
-    ),
-    (
-        "滴答清单",
-        "指派负责人需要共享清单",
-        "个人清单没有成员，指派下拉为空。把清单共享给他人后才能指派；平台侧还可能受会员限制。",
-        Some("在滴答里把清单共享出去，再回来指派。"),
     ),
     (
         "通用",
@@ -249,29 +207,14 @@ const FEATURES: &[FeatureDef] = &[
         hint: "把本机历史会话的归属改到当前登录账号：只改引用，正文一个字节都不动",
     },
     FeatureDef {
-        key: "hub",
-        label: "技能与 MCP",
-        hint: "把技能与 MCP 配置分发到客户端",
-    },
-    FeatureDef {
         key: "switch_ide",
         label: "切换 IDE",
         hint: "把账号的登录态写进 CodeBuddy IDE；只对 WorkBuddy 国内版账号有效",
     },
     FeatureDef {
-        key: "switch_idea",
-        label: "切换插件",
-        hint: "把账号的登录态写进 IntelliJ IDEA 里的 CodeBuddy 插件；同上",
-    },
-    FeatureDef {
         key: "cloud",
         label: "云端校验",
         hint: "刷新账号状态时用保存的凭据问一次平台只读接口；云端给不出答案就按本机客户端的凭据判",
-    },
-    FeatureDef {
-        key: "claim",
-        label: "活动领取",
-        hint: "领取平台活动奖励；目前只有 ZCode 有可领取的活动",
     },
 ];
 
@@ -297,26 +240,17 @@ const fn no(note: &'static str) -> (Support, &'static str) {
 /// 刷新格子：四家都是同一条路，只有「客户端里也过期」这个共同限制
 const REFRESH_NOTE: &str = "每次重扫客户端写回最新凭据与有效期；客户端里也过期就只能重新授权";
 
-/// 切换登录的对外口径：只对 WorkBuddy（含 CodeBuddy 系）与 ZCode 开放。
-/// 页面上的「切换账号」图标、后端预检与设置页开关都读这一条，不再各写一套名单。
-const SWITCH_SCOPE_NOTE: &str =
-    "切换登录只对 WorkBuddy（含 CodeBuddy 系）与 ZCode 开放；本平台只做扫描、签到与积分查询";
-
 /// ima 的计量单位是「算力」，不能套用其他平台的「积分」口径。
 const SWITCH_IMA_NOTE: &str =
-    "切换登录只对 WorkBuddy（含 CodeBuddy 系）与 ZCode 开放；ima 只做扫描、签到与算力查询";
+    "切换登录只对 WorkBuddy（含 CodeBuddy 系）开放；ima 只做扫描、签到与算力查询";
 
 /// 会话恢复改的是「会话归属」：只有 WorkBuddy 的本地会话库带账号字段。
-/// Qoder / ZCode 虽然也有本地库，但库不区分账号；豆包 / ima / Trae 的会话在云端。
+/// 豆包 / ima / Trae 的会话在云端。
 const RESTORE_SCOPE_NOTE: &str =
     "只有 WorkBuddy 的本地会话库带账号归属；本平台没有可改写归属的本地会话库";
 
-/// ZCode 有本地会话库，但换号共用一份库：历史会话本来就全部可见，没有需要改写的归属。
-const ZCODE_RESTORE_NOTE: &str =
-    "ZCode 的会话库不区分账号（换号共用一份库），历史会话换号后仍然全部可见，无需恢复";
-
-/// CodeBuddy 系两个客户端（IDE / IDEA 插件）共用同一个写入来源：
-/// 只有 WorkBuddy 国内版账号的档案能写进去。其他平台在这一列必须写清「不支持」。
+/// CodeBuddy IDE 的写入来源：只有 WorkBuddy 国内版账号的档案能写进去。
+/// 其他平台在这一列必须写清「不支持」。
 const CB_SCOPE_NOTE: &str = "只有 WorkBuddy 国内版账号能写入 CodeBuddy 系客户端";
 
 /// 国际版连写入口都没有：CodeBuddy 系没有国际版授权域。
@@ -338,11 +272,8 @@ const PLATFORMS: &[PlatformDef] = &[
             part(REFRESH_NOTE),
             full(""),
             full("把本机历史会话的归属改到当前登录账号，只改引用不动正文"),
-            full(""),
             full("用国内版账号档案写入 CodeBuddy IDE 的登录态"),
-            full("用国内版账号档案写入 IDEA 插件的登录态"),
             part("先问资源包接口校验凭据；令牌续期协议未公开，过期仍需客户端或网页重新授权"),
-            no("没有可领取的活动"),
         ],
     },
     PlatformDef {
@@ -360,77 +291,8 @@ const PLATFORMS: &[PlatformDef] = &[
             part(REFRESH_NOTE),
             full(""),
             full("同国内版，按国际版自己的会话库处理"),
-            full(""),
-            no(CB_INTL_NOTE),
             no(CB_INTL_NOTE),
             part("先问资源包接口校验凭据；国际版令牌续期同样未公开，过期需重新授权"),
-            no("没有可领取的活动"),
-        ],
-    },
-    PlatformDef {
-        key: "qoder",
-        label: "Qoder CN",
-        account_scope: true,
-        cells: &[
-            full(""),
-            full(""),
-            no(SWITCH_SCOPE_NOTE),
-            full(""),
-            full(""),
-            no("按积分计，没有额度窗口"),
-            no("非 WorkBuddy 平台"),
-            part(REFRESH_NOTE),
-            full(""),
-            no(RESTORE_SCOPE_NOTE),
-            full(""),
-            no(CB_SCOPE_NOTE),
-            no(CB_SCOPE_NOTE),
-            full("先问配额接口校验凭据；账号有效期取 refresh token，不受访问令牌每天续期影响"),
-            no("没有可领取的活动"),
-        ],
-    },
-    PlatformDef {
-        key: "qoder_intl",
-        label: "Qoder 国际版",
-        account_scope: true,
-        cells: &[
-            full(""),
-            full(""),
-            no(SWITCH_SCOPE_NOTE),
-            full(""),
-            full(""),
-            no("按积分计，没有额度窗口"),
-            no("非 WorkBuddy 平台"),
-            part(REFRESH_NOTE),
-            full(""),
-            no(RESTORE_SCOPE_NOTE),
-            full(""),
-            no(CB_SCOPE_NOTE),
-            no(CB_SCOPE_NOTE),
-            full("先问配额接口校验凭据；账号有效期取 refresh token，不受访问令牌每天续期影响"),
-            no("没有可领取的活动"),
-        ],
-    },
-    PlatformDef {
-        key: "zcode",
-        label: "ZCode",
-        account_scope: true,
-        cells: &[
-            full(""),
-            full(""),
-            full("写回 config.json 与凭据条目"),
-            no("没有签到玩法；活动奖励要在详情页手动领取"),
-            full("额度型：显示各窗口已用百分比"),
-            full(""),
-            no("非 WorkBuddy 平台"),
-            part(REFRESH_NOTE),
-            full(""),
-            no(ZCODE_RESTORE_NOTE),
-            full(""),
-            no(CB_SCOPE_NOTE),
-            no(CB_SCOPE_NOTE),
-            full("先问额度接口校验凭据；额度窗口本身就来自云端，不读本地缓存"),
-            full("活动奖励需要浏览器验证码，领取时现拉列表"),
         ],
     },
     PlatformDef {
@@ -448,13 +310,8 @@ const PLATFORMS: &[PlatformDef] = &[
             part("Cookie 过期只能重新粘贴；有效期由字节控制，接口不返回"),
             no("会话在云端，本地没有可读的会话库"),
             no(RESTORE_SCOPE_NOTE),
-            part(
-                "技能可分发到 %LOCALAPPDATA%\\...\\.user_skills；MCP 只在应用内管理，没有可写配置",
-            ),
-            no(CB_SCOPE_NOTE),
             no(CB_SCOPE_NOTE),
             part("先问额度接口校验 Cookie；有效期接口不返回，过期时间仍按本地记录提醒"),
-            no("豆包领取接口会被风控，本工具不做活动领取"),
         ],
     },
     PlatformDef {
@@ -472,11 +329,8 @@ const PLATFORMS: &[PlatformDef] = &[
             part("只能去 Trae 客户端登录一次，再点「扫描客户端」取新凭据"),
             part("会话在云端，本地只做墓碑与占位预览"),
             no(RESTORE_SCOPE_NOTE),
-            full(""),
-            no(CB_SCOPE_NOTE),
             no(CB_SCOPE_NOTE),
             part("先问积分接口校验凭据；令牌续期只能在客户端里完成，过期需重新登录"),
-            no("没有可领取的活动"),
         ],
     },
     PlatformDef {
@@ -494,21 +348,18 @@ const PLATFORMS: &[PlatformDef] = &[
             part("每次重扫客户端写回最新 refresh token；refresh token 失效只能打开 ima 客户端重新登录"),
             no("会话在云端，本地没有可读的会话库"),
             no(RESTORE_SCOPE_NOTE),
-            no("ima 客户端没有可写的技能与 MCP 配置"),
-            no(CB_SCOPE_NOTE),
             no(CB_SCOPE_NOTE),
             part("先刷新访问令牌再查签到活动校验凭据；访问令牌约 2 小时有效，由本地 refresh token 续期，续期失败需重新登录"),
-            no("没有可领取的活动"),
         ],
     },
     PlatformDef {
         key: "codebuddy",
-        label: "CodeBuddy 系（IDE / 插件）",
+        label: "CodeBuddy 系（IDE）",
         account_scope: false,
         cells: &[
             no("与 WorkBuddy 同一账号体系，不单独登录"),
             no("登录态来自 WorkBuddy 档案"),
-            full("用 WorkBuddy 国内版档案切换 CodeBuddy IDE 与 IDEA 插件"),
+            full("用 WorkBuddy 国内版档案切换 CodeBuddy IDE"),
             no("没有签到玩法"),
             no("不单独采集：三端共用 WorkBuddy 的积分池，重复记一次就多算"),
             no("不是额度型平台"),
@@ -516,11 +367,8 @@ const PLATFORMS: &[PlatformDef] = &[
             no("凭据由 WorkBuddy 侧维护"),
             full(""),
             no("会话恢复跟着 WorkBuddy 账号走，不按客户端单独提供"),
-            full(""),
             full("接收方：用 WorkBuddy 国内版账号档案写入 CodeBuddy IDE"),
-            full("接收方：用 WorkBuddy 国内版账号档案写入 IDEA 插件"),
             no("账号体系跟随 WorkBuddy，不单独查云端；校验与刷新都在 WorkBuddy 那一行走"),
-            no("接收方不参与活动领取"),
         ],
     },
 ];
@@ -534,9 +382,6 @@ pub fn platforms() -> impl Iterator<Item = &'static PlatformDef> {
 pub const ACCOUNT_ORDER: &[&str] = &[
     "workbuddy",
     "workbuddy_intl",
-    "zcode",
-    "qoder",
-    "qoder_intl",
     "trae",
     "doubao",
     "ima",
@@ -669,14 +514,14 @@ mod tests {
     }
 
     #[test]
-    fn switch_only_opens_for_workbuddy_codebuddy_and_zcode() {
-        // 产品口径：切换登录只对 WorkBuddy（含 CodeBuddy 系）与 ZCode 开放。
+    fn switch_only_opens_for_workbuddy_and_codebuddy() {
+        // 产品口径：切换登录只对 WorkBuddy（含 CodeBuddy 系）开放。
         // 界面图标、后端预检、设置页开关都读这一格，写错一处就会出现点不动的按钮。
-        for key in ["workbuddy", "workbuddy_intl", "zcode", "codebuddy"] {
+        for key in ["workbuddy", "workbuddy_intl", "codebuddy"] {
             let (state, _) = support_of(key, "switch").expect("缺 switch 格");
             assert_eq!(state, Support::Full, "{key} 应支持切换");
         }
-        for key in ["qoder", "qoder_intl", "trae", "doubao", "ima"] {
+        for key in ["trae", "doubao", "ima"] {
             let (state, note) = support_of(key, "switch").expect("缺 switch 格");
             assert_eq!(state, Support::None, "{key} 不该再宣称能切换");
             assert!(!note.is_empty(), "{key} 的切换限制要写清原因");
@@ -690,14 +535,7 @@ mod tests {
             let (state, _) = support_of(key, "restore").expect("缺 restore 格");
             assert_eq!(state, Support::Full, "{key} 应支持恢复对话");
         }
-        for key in [
-            "qoder",
-            "qoder_intl",
-            "zcode",
-            "trae",
-            "doubao",
-            "codebuddy",
-        ] {
+        for key in ["trae", "doubao", "codebuddy"] {
             let (state, note) = support_of(key, "restore").expect("缺 restore 格");
             assert_eq!(state, Support::None, "{key} 不该支持恢复对话");
             assert!(!note.is_empty(), "{key} 缺恢复对话的原因");

@@ -436,7 +436,6 @@ impl Service {
                     && account.platform == "workbuddy"
                     && !accounts::is_intl_account(&account.iid)
                     && account.has_secret
-                    && account.enabled
                     && task_flags
                         .get(&account.iid)
                         .and_then(|row| row.get("travel"))

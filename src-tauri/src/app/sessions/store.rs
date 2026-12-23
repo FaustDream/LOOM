@@ -409,7 +409,7 @@ impl<'a> SqliteSessions<'a> {
                     title: row.get(5)?,
                     last_at: ms_to_dt(row.get::<_, i64>(8)?),
                     msgs: row.get(9)?,
-                    // 0 = 没有本地正文可管理（云端占位 / 无正文 / ZCode 这类
+                    // 0 = 没有本地正文可管理（云端占位 / 无正文这类
                     // 不逐条算体积的来源），显示为「—」而不是误导性的「0 B」
                     size: match row.get::<_, i64>(10)? {
                         0 => None,

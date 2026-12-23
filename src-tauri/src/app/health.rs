@@ -18,8 +18,6 @@ use std::path::PathBuf;
 pub struct AccountHealth {
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub total: usize,
-    #[cfg_attr(feature = "ts", ts(type = "number"))]
-    pub enabled: usize,
     /// 本机没有凭据：不能切换、不参与自动签到
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub no_secret: usize,
@@ -124,7 +122,6 @@ pub fn report(db: &Db) -> Result<HealthReport> {
     let now = crate::app::timeutil::now_ms();
     let mut health = AccountHealth {
         total: rows.len(),
-        enabled: 0,
         no_secret: 0,
         expired: 0,
         expiring: 0,
@@ -149,9 +146,6 @@ pub fn report(db: &Db) -> Result<HealthReport> {
         entry.last_ok_at = entry.last_ok_at.max(row.last_ok_at);
         entry.last_fail_at = entry.last_fail_at.max(row.last_fail_at);
 
-        if row.enabled {
-            health.enabled += 1;
-        }
         if !row.has_secret {
             health.no_secret += 1;
         }
@@ -243,7 +237,6 @@ pub fn export_bundle_to(db: &Db, dir: &std::path::Path) -> Result<PathBuf> {
                 "label": row.platform_label,
                 "name": row.display_name(),
                 "has_secret": row.has_secret,
-                "enabled": row.enabled,
                 "expires_at": row.expires_at,
                 "checked_in": row.checked_in,
                 "balance": row.balance,

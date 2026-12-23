@@ -33,7 +33,6 @@ const DEFAULT: PlatformPresentation = {
 
 // 积分制平台（ima / WorkBuddy 国内·国际 / Trae / 豆包…）统一用卡片容器：
 // 视觉口径一致，用户扫一眼就知道「这一格是余额，点得开」。
-// ZCode 仍是配额制，creditLabel 保留自己的说法，但版式同样走卡片。
 const CONFIG: Record<string, Partial<PlatformPresentation>> = {
   workbuddy: {
     variant: 'cards',
@@ -45,25 +44,10 @@ const CONFIG: Record<string, Partial<PlatformPresentation>> = {
     creditLabel: '积分',
     dot: 'bg-info',
   },
-  qoder: {
-    variant: 'cards',
-    creditLabel: '积分',
-    dot: 'bg-ok',
-  },
-  qoder_intl: {
-    variant: 'cards',
-    creditLabel: '积分',
-    dot: 'bg-ok',
-  },
   trae: {
     variant: 'cards',
     creditLabel: '积分',
     dot: 'bg-ok',
-  },
-  zcode: {
-    variant: 'cards',
-    creditLabel: '余额 / 配额',
-    dot: 'bg-iris',
   },
   doubao: {
     variant: 'cards',
@@ -96,7 +80,6 @@ export function presentationFor(key: string, platform: string): PlatformPresenta
 }
 
 // 重新授权是针对单个账号的，放账号卡片，不进组头。
-// 活动领取也不在组头：ZCode 的领取连同安全验证都在账号库自己的工具条里（zcode/ZcodeGroup）。
 export type GroupActionKey = 'quota';
 
 export interface GroupAction {
@@ -111,10 +94,9 @@ export interface FeatureGateView {
 }
 
 /**
- * 功能开关的键：组操作 + 归到账号卡的重新授权 + 活动领取
- * （后端 feature_gates 同一套键；领取的开关由 ZCode 账号库读取）。
+ * 功能开关的键：组操作 + 归到账号卡的重新授权。
  */
-export type FeatureKey = GroupActionKey | 'reauth' | 'claim' | 'renew';
+export type FeatureKey = GroupActionKey | 'reauth' | 'renew';
 
 /** 平台总闸关 = 入口不显示；账号开关关 = 入口还在但置灰。缺项按开处理。 */
 export function gateVisible(gates: FeatureGateView | undefined, platform: string, key: FeatureKey): boolean {

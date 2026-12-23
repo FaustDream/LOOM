@@ -10,7 +10,7 @@
 //! **挪走而不是删**：退出登录是「添加账号」的副作用，不能顺手毁掉上一个账号的登录态。
 
 use crate::app::error::{AppError, ErrorKind, Result};
-use crate::app::providers::{WorkBuddyProvider, ZCodeProvider};
+use crate::app::providers::WorkBuddyProvider;
 use crate::app::{fsx, process};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -31,10 +31,7 @@ pub struct AddOutcome {
 
 /// 支持添加账号的平台（Trae 的登录态只读，见 `providers::trae`）。
 pub fn supported(platform: &str) -> bool {
-    matches!(
-        platform,
-        "qoder" | "qoder_intl" | "workbuddy" | "workbuddy_intl" | "zcode"
-    )
+    matches!(platform, "workbuddy" | "workbuddy_intl")
 }
 
 /// 退出目标平台的登录态并启动客户端。返回给界面展示的下一步。
@@ -86,9 +83,7 @@ pub fn prepare(platform: &str) -> Result<AddOutcome> {
         format!("添加账号：退出 {label} 当前登录态"),
     );
     match platform {
-        "qoder" | "qoder_intl" => logout_qoder(platform)?,
         "workbuddy" | "workbuddy_intl" => logout_workbuddy(platform)?,
-        "zcode" => logout_zcode()?,
         _ => unreachable!(),
     }
 
@@ -123,7 +118,7 @@ pub struct LaunchOutcome {
 
 /// 启动客户端，并确认它**真的进到了主界面**。
 ///
-/// `CreateProcessW` 返回成功只说明进程被创建，不代表客户端起来了。实测 ZCode 会偶发
+/// `CreateProcessW` 返回成功只说明进程被创建，不代表客户端起来了。实测客户端会偶发
 /// 卡死在启动最早期：进程活着、窗口永远不出现、连一个子进程都没 fork 出来，
 /// 而卡死的那个进程还占着 Electron 的单实例锁——用户随后自己双击也进不去。
 /// 所以这里分三步：
@@ -252,17 +247,6 @@ pub fn finish(db: &crate::app::db::Db, platform: &str) -> Result<super::ScanRepo
             format!("清理已删除账号标记失败：{}", e.message),
         );
     }
-    // ZCode 的墓碑按稳定身份（族 + 用户标识）认：旧口径按 account_id 记下的那一条
-    // 换算后 iid 可能对不上，这里按身份再清一遍
-    if platform == "zcode" {
-        if let Err(e) = crate::app::zcode::store::forget_tombstones_of_live(db) {
-            crate::app::log::log(
-                crate::app::log::Level::Warn,
-                "accounts",
-                format!("按身份清理 ZCode 已删除标记失败：{}", e.message),
-            );
-        }
-    }
     close_client(platform)?;
     let result = provider
         .save_login_profile()
@@ -310,20 +294,8 @@ fn window_title(platform: &str) -> Option<&'static str> {
     match platform {
         "workbuddy" => Some("WorkBuddy"),
         "workbuddy_intl" => Some("WorkBuddy AI"),
-        "qoder" | "qoder_intl" => Some("Qoder"),
-        "zcode" => Some("ZCode"),
         _ => None,
     }
-}
-
-fn logout_qoder(platform: &str) -> Result<()> {
-    let profile = profiles::qoder(platform)
-        .ok_or_else(|| AppError::new(ErrorKind::Io, "没有找到 Qoder 的客户端数据目录"))?;
-    let auth = profile.join("auth.v1.dat");
-    if !auth.exists() {
-        return Ok(()); // 本来就没登录，直接开客户端即可
-    }
-    fsx::remove_path(&auth)
 }
 
 fn logout_workbuddy(platform: &str) -> Result<()> {
@@ -367,15 +339,6 @@ fn clear_session_dirs(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn logout_zcode() -> Result<()> {
-    let provider = ZCodeProvider::new();
-    let creds = provider.credentials_path();
-    if !creds.exists() {
-        return Ok(());
-    }
-    fsx::remove_path(&creds)
-}
-
 /// 客户端进程名。
 ///
 /// WorkBuddy 国内版**只有 `WorkBuddy.exe`**：`CodeBuddy CN.exe` / `CodeBuddy.exe` 是
@@ -389,9 +352,6 @@ pub fn process_names(platform: &str) -> &'static [&'static str] {
         return product.processes();
     }
     match platform {
-        "qoder" => &["Qoder CN.exe"],
-        "qoder_intl" => &["Qoder.exe"],
-        "zcode" => &["ZCode.exe", "zcode.exe"],
         // ima 只支持「打开客户端 → 登录 → 扫描」；不参与退出登录式的添加流程
         "ima" => &["ima.copilot.exe"],
         _ => &[],
@@ -455,8 +415,6 @@ fn candidates(platform: &str) -> Vec<PathBuf> {
     }
 
     let local = std::env::var("LOCALAPPDATA").ok().map(PathBuf::from);
-    let pf = std::env::var("ProgramFiles").ok().map(PathBuf::from);
-    let programs = local.as_ref().map(|p| p.join("Programs"));
     let mut out = Vec::new();
     let mut push = |p: Option<PathBuf>| {
         if let Some(p) = p {
@@ -464,28 +422,6 @@ fn candidates(platform: &str) -> Vec<PathBuf> {
         }
     };
     match platform {
-        "qoder" => {
-            push(
-                programs
-                    .as_ref()
-                    .map(|p| p.join("Qoder CN").join("Qoder CN.exe")),
-            );
-            push(
-                local
-                    .as_ref()
-                    .map(|p| p.join("Qoder CN").join("Qoder CN.exe")),
-            );
-            push(pf.as_ref().map(|p| p.join("Qoder CN").join("Qoder CN.exe")));
-        }
-        "qoder_intl" => {
-            push(programs.as_ref().map(|p| p.join("Qoder").join("Qoder.exe")));
-            push(local.as_ref().map(|p| p.join("Qoder").join("Qoder.exe")));
-        }
-        "zcode" => {
-            push(pf.as_ref().map(|p| p.join("ZCode").join("ZCode.exe")));
-            push(programs.as_ref().map(|p| p.join("ZCode").join("ZCode.exe")));
-            push(local.as_ref().map(|p| p.join("ZCode").join("ZCode.exe")));
-        }
         "ima" => {
             // 实测安装位：%LOCALAPPDATA%\ima.copilot\Application\ima.copilot.exe
             push(local.as_ref().map(|p| {
@@ -521,16 +457,6 @@ fn install_paths(product: crate::app::products::Product) -> Vec<PathBuf> {
 /// 各平台客户端数据目录（与 Provider 用的是同一套路径，集中在这里免得两处漂移）。
 mod profiles {
     use super::PathBuf;
-
-    pub fn qoder(platform: &str) -> Option<PathBuf> {
-        let appdata = std::env::var("APPDATA").ok()?;
-        let name = if platform == "qoder_intl" {
-            "com.qoder.app.stable"
-        } else {
-            "com.qodercn.app.stable"
-        };
-        Some(PathBuf::from(appdata).join(name))
-    }
 
     pub fn workbuddy(intl: bool) -> Option<PathBuf> {
         Some(crate::app::paths::home().join(if intl { ".workbuddy-ai" } else { ".workbuddy" }))
@@ -573,11 +499,8 @@ mod tests {
     #[test]
     fn every_supported_platform_has_process_names() {
         for platform in [
-            "qoder",
-            "qoder_intl",
             "workbuddy",
             "workbuddy_intl",
-            "zcode",
         ] {
             assert!(supported(platform));
             assert!(!process_names(platform).is_empty(), "{platform} 缺进程名");
@@ -591,11 +514,8 @@ mod tests {
     #[test]
     fn close_client_targets_only_that_edition_exe() {
         for platform in [
-            "qoder",
-            "qoder_intl",
             "workbuddy",
             "workbuddy_intl",
-            "zcode",
         ] {
             let names = client_process_names(platform);
             match client_exe(platform) {
@@ -633,7 +553,7 @@ mod tests {
     #[test]
     fn missing_client_is_reported_not_panicked() {
         // 用一个绝不可能存在的平台组合验证「找不到就报错」
-        assert!(client_exe("qoder_intl_none").is_none());
+        assert!(client_exe("trae_none").is_none());
     }
 
     /// 回归（正式版实测）：WorkBuddy 国内版的进程名表里不能出现 CodeBuddy IDE 的进程名。

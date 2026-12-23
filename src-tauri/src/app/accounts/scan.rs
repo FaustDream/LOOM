@@ -72,16 +72,6 @@ fn scan_providers(db: &Db, providers: Vec<Box<dyn providers::Provider>>) -> Resu
         let mut added = 0usize;
         let mut skipped = 0usize;
         let count = provider.scan(&mut |scanned| {
-            // ZCode 按**稳定身份**入库：库里已有这个号就回写同步（iid 不变），没有才新建；
-            // 识别不出身份的登录不再建行。别的平台仍按扫描给出的 iid 去重。
-            if provider.platform() == "zcode" {
-                match crate::app::zcode::store::absorb_scanned(db, scanned, &erased)? {
-                    crate::app::zcode::store::Absorbed::Created(_) => added += 1,
-                    crate::app::zcode::store::Absorbed::Skipped => skipped += 1,
-                    crate::app::zcode::store::Absorbed::Synced(_) => {}
-                }
-                return Ok(());
-            }
             let iid = &scanned.identity.iid;
             if erased.contains(iid) {
                 // 用户删过这个号，客户端还留着登录态：不写库、不报错。
@@ -152,7 +142,7 @@ fn persist(db: &Db, scanned: ScannedAccount, provider: &dyn providers::Provider)
 ///   - 客户端明确过期、本地没过期（或有效期未知）→ 留着，别把授权打回旧状态；
 ///   - 两份都有效 → 明显更晚才换（1 小时内视为同一份，避免来回抖）；
 ///   - 客户端没给有效期 → 本地有效就留着，别把已知的有效期换成「未知」；
-///   - 两边都没有效期 → 以客户端为准（ZCode 就是这种，token 只有客户端会续）。
+///   - 两边都没有效期 → 以客户端为准（token 只有客户端会续）。
 pub(crate) fn keeps_local(local: Option<i64>, scanned: Option<i64>, now: i64) -> bool {
     const EXPIRY_ROLLBACK_SLACK_MS: i64 = 3600 * 1000;
     if local.is_some_and(|ms| ms <= now) {
@@ -206,14 +196,14 @@ mod tests {
     fn persist_writes_identity_and_encrypted_secret() {
         let dir = tempfile::TempDir::new().unwrap();
         let db = Db::open_at(&dir.path().join("app.db")).unwrap();
-        persist(&db, fake("qoder:a", "tok-a"), "qoder").unwrap();
-        persist(&db, fake("qoder:b", "tok-b"), "qoder").unwrap();
+        persist(&db, fake("workbuddy:a", "tok-a"), "workbuddy").unwrap();
+        persist(&db, fake("workbuddy:b", "tok-b"), "workbuddy").unwrap();
 
         let rows = repo::list(&db).unwrap();
         assert_eq!(rows.len(), 2);
         assert!(rows.iter().all(|r| r.has_secret));
         // 凭据必须能解回原文，且不是明文存储
-        let back = repo::secret_of(&db, "qoder:a").unwrap().unwrap();
+        let back = repo::secret_of(&db, "workbuddy:a").unwrap().unwrap();
         assert_eq!(Credential::parse(&back).unwrap().token, "tok-a");
     }
 
@@ -221,12 +211,12 @@ mod tests {
     fn second_scan_refreshes_secret_without_duplicating() {
         let dir = tempfile::TempDir::new().unwrap();
         let db = Db::open_at(&dir.path().join("app.db")).unwrap();
-        persist(&db, fake("qoder:a", "1"), "qoder").unwrap();
+        persist(&db, fake("trae:a", "1"), "trae").unwrap();
 
-        persist(&db, fake("qoder:a", "2"), "qoder").unwrap();
+        persist(&db, fake("trae:a", "2"), "trae").unwrap();
 
         assert_eq!(repo::list(&db).unwrap().len(), 1, "同一账号不能变成两行");
-        let back = repo::secret_of(&db, "qoder:a").unwrap().unwrap();
+        let back = repo::secret_of(&db, "trae:a").unwrap().unwrap();
         assert_eq!(Credential::parse(&back).unwrap().token, "2", "凭据应被刷新");
     }
 
@@ -265,10 +255,10 @@ mod tests {
         let newer = (now + 50 * 24 * 3600 * 1000) / 1000 * 1000;
         let older = (now + 3 * 3600 * 1000) / 1000 * 1000;
 
-        persist(&db, fake_with_expiry("qoder:a", "new", newer), "qoder").unwrap();
-        persist(&db, fake_with_expiry("qoder:a", "old", older), "qoder").unwrap();
+        persist(&db, fake_with_expiry("workbuddy:a", "new", newer), "workbuddy").unwrap();
+        persist(&db, fake_with_expiry("workbuddy:a", "old", older), "workbuddy").unwrap();
 
-        let back = repo::secret_of(&db, "qoder:a").unwrap().unwrap();
+        let back = repo::secret_of(&db, "workbuddy:a").unwrap().unwrap();
         let cred = Credential::parse(&back).unwrap();
         assert_eq!(cred.token, "new", "更早的客户端凭据不能覆盖更新的凭据");
         assert_eq!(cred.expires_ms(), Some(newer));
@@ -317,10 +307,10 @@ mod tests {
         let now = now_ms();
         let past = (now - 24 * 3600 * 1000) / 1000 * 1000;
 
-        persist(&db, fake("zcode:u1", "authorized"), "zcode").unwrap();
-        persist(&db, fake_with_expiry("zcode:u1", "stale", past), "zcode").unwrap();
+        persist(&db, fake("workbuddy:u1", "authorized"), "workbuddy").unwrap();
+        persist(&db, fake_with_expiry("workbuddy:u1", "stale", past), "workbuddy").unwrap();
 
-        let cred = Credential::parse(&repo::secret_of(&db, "zcode:u1").unwrap().unwrap()).unwrap();
+        let cred = Credential::parse(&repo::secret_of(&db, "workbuddy:u1").unwrap().unwrap()).unwrap();
         assert_eq!(cred.token, "authorized");
         assert_eq!(cred.expires_ms(), None, "不能凭空写入客户端的过期时间");
     }
@@ -353,14 +343,14 @@ mod tests {
         assert_eq!(cred.expires_ms(), Some(future));
     }
 
-    /// ZCode 这类两端都没有 exp 的平台：token 只有客户端会续，必须以客户端为准。
+    /// WorkBuddy 这类两端都没有 exp 的平台：token 只有客户端会续，必须以客户端为准。
     #[test]
     fn no_expiry_on_either_side_takes_the_client_copy() {
         let dir = tempfile::TempDir::new().unwrap();
         let db = Db::open_at(&dir.path().join("app.db")).unwrap();
-        persist(&db, fake("zcode:u1", "old"), "zcode").unwrap();
-        persist(&db, fake("zcode:u1", "renewed"), "zcode").unwrap();
-        let cred = Credential::parse(&repo::secret_of(&db, "zcode:u1").unwrap().unwrap()).unwrap();
+        persist(&db, fake("trae:u1", "old"), "trae").unwrap();
+        persist(&db, fake("trae:u1", "renewed"), "trae").unwrap();
+        let cred = Credential::parse(&repo::secret_of(&db, "trae:u1").unwrap().unwrap()).unwrap();
         assert_eq!(cred.token, "renewed");
     }
 

@@ -133,8 +133,8 @@ function CardTitle({ children, right }: { children: ReactNode; right?: ReactNode
   );
 }
 
-/** 用量页：关键数 → 按模型拆分 → 积分批次 → 近 30 天趋势。token 是本地估算，积分走平台接口。 */
-function UsagePanel({
+/** 用量明细：关键数 → 按模型拆分 → 积分批次 → 近 30 天趋势。token 是本地估算，积分走平台接口。 */
+export function UsagePanel({
   data,
   reward,
 }: {

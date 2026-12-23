@@ -19,22 +19,20 @@ use super::workbuddy;
 use super::SwitchOutcome;
 use crate::app::clients::Roots;
 use crate::app::error::{AppError, ErrorKind, Result};
-use crate::app::{fsx, process, secret};
+use crate::app::{process, secret};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-/// 切换目标：CodeBuddy 软件或 IDEA 插件。
+/// 切换目标：CodeBuddy IDE。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     Software,
-    IdeaPlugin,
 }
 
 impl Target {
     pub fn parse(s: &str) -> Result<Self> {
         match s {
             "software" => Ok(Self::Software),
-            "idea" => Ok(Self::IdeaPlugin),
             _ => Err(AppError::new(
                 ErrorKind::Invalid,
                 format!("未知的切换目标：{s}"),
@@ -44,74 +42,33 @@ impl Target {
 
     fn label(self) -> &'static str {
         // 显示名统一由产品表给：同一个东西在界面/日志里叫两个名字，就是下一次混淆的开始
-        match self {
-            Self::Software => crate::app::products::Product::CodeBuddyIde.label(),
-            Self::IdeaPlugin => crate::app::products::Product::CodeBuddyIdea.label(),
-        }
+        crate::app::products::Product::CodeBuddyIde.label()
     }
 
-    /// 需要检查是否在运行的进程名。在跑就不能写：两端都会在退出时把内存态刷回磁盘。
-    ///
-    /// CodeBuddy IDE 是固定 exe；插件**没有自己的进程**，宿主是装了插件的那个
-    /// JetBrains IDE（`idea64.exe` / `goland64.exe` …），必须按本机实际安装情况现算——
-    /// 写死 `idea64.exe` 会漏掉 GoLand / PyCharm，而漏判的结果是「切了没生效」。
-    fn host_processes(self, roots: &Roots) -> Vec<String> {
-        match self {
-            Self::Software => crate::app::products::Product::CodeBuddyIde
-                .processes()
-                .iter()
-                .map(|name| (*name).to_string())
-                .collect(),
-            Self::IdeaPlugin => {
-                let mut out: Vec<String> = Vec::new();
-                for xml in idea_stores(roots) {
-                    let Some(stem) = host_stem_of(&xml) else {
-                        continue;
-                    };
-                    // JetBrains 的 exe 是 `<词干>.exe` / `<词干>64.exe`
-                    for exe in [format!("{stem}.exe"), format!("{stem}64.exe")] {
-                        if !out.contains(&exe) {
-                            out.push(exe);
-                        }
-                    }
-                }
-                out
-            }
-        }
+    /// 需要检查是否在运行的进程名。在跑就不能写：IDE 会在退出时把内存态刷回磁盘。
+    fn host_processes(self, _roots: &Roots) -> Vec<String> {
+        crate::app::products::Product::CodeBuddyIde
+            .processes()
+            .iter()
+            .map(|name| (*name).to_string())
+            .collect()
     }
 
-    /// 会话 JSON 的顶层 `id`：各端 genie 扩展的 auth 配置 id（实机取证值）。
+    /// 会话 JSON 的顶层 `id`：genie 扩展的 auth 配置 id（实机取证值）。
     fn auth_config_id(self) -> &'static str {
-        match self {
-            Self::Software => "Tencent-Cloud.genie-ide-cn",
-            Self::IdeaPlugin => "Tencent-Cloud.coding-copilot",
-        }
+        "Tencent-Cloud.genie-ide-cn"
     }
 
     /// CodeBuddyExtension 会话树里的平台目录名（取证值，与 sessions::sources::codebuddy 对齐）。
     fn platform_key(self) -> &'static str {
-        match self {
-            Self::Software => "CodeBuddyIDE",
-            Self::IdeaPlugin => "JetBrains",
-        }
+        "CodeBuddyIDE"
     }
 
-    /// 读取目标客户端当前会话文件（软件走 state.vscdb，插件走 secret-storage.xml）。
+    /// 读取目标客户端当前会话文件（state.vscdb）。
     fn read_session(self, roots: &Roots) -> Option<Value> {
-        match self {
-            Self::Software => read_software_session(roots),
-            Self::IdeaPlugin => read_idea_session(roots),
-        }
+        read_software_session(roots)
     }
 }
-
-/// CodeBuddy 插件在 JetBrains 侧的落点：插件目录名与凭据条目前缀（实机取证值）。
-///
-/// 两处都用它判断「这个 IDE 到底装没装插件」——只看 `secret-storage.xml` 会把
-/// 用户所有 JetBrains 产品都算进来。
-const PLUGIN_DIR: &str = "coding-copilot-jetbrains";
-const PLUGIN_ENTRY_KEY: &str = "Tencent-Cloud.coding-copilot";
-
 /// 账号作用域的产品/模型缓存键：切号后必须清掉，否则客户端仍拿着旧账号的
 /// 模型清单与能力（权限），要等自然过期才刷新。两端用同一组键名（实机取证）。
 const ACCOUNT_CACHE_KEYS: [&str; 6] = [
@@ -128,7 +85,7 @@ const ACCOUNT_CACHE_KEYS: [&str; 6] = [
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../src/lib/types/"))]
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct CodebuddyTargetStatus {
-    /// `software` / `idea`（与切换命令的 target 参数同值）
+    /// `software`（与切换命令的 target 参数同值）
     pub key: String,
     pub label: String,
     /// 本机是否装了/登录过（数据目录存在）
@@ -139,47 +96,35 @@ pub struct CodebuddyTargetStatus {
     pub edition: Option<String>,
 }
 
-/// 两个目标客户端的当前登录状态。读不到会话就是「未登录」，不报错。
+/// CodeBuddy IDE 的当前登录状态。读不到会话就是「未登录」，不报错。
 pub fn statuses(roots: &Roots) -> Vec<CodebuddyTargetStatus> {
-    [Target::Software, Target::IdeaPlugin]
-        .iter()
-        .map(|&target| {
-            let session = target.read_session(roots);
-            let installed = match target {
-                Target::Software => software_vscdb(roots).is_file(),
-                Target::IdeaPlugin => !idea_stores(roots).is_empty(),
-            };
-            let account = session.as_ref().and_then(|s| s.get("account"));
-            let name = account
-                .and_then(|a| a.get("label").or_else(|| a.get("nickname")))
-                .and_then(|v| v.as_str())
-                .filter(|s| !s.is_empty())
-                .map(str::to_string);
-            let uid = account
-                .and_then(|a| a.get("uid"))
-                .and_then(|v| v.as_str())
-                .map(str::to_string);
-            // 授权域可能在 `auth.domain`（标准会话），也可能被拍平到顶层（转换版会话）
-            let edition = session
-                .as_ref()
-                .and_then(|s| s.pointer("/auth/domain").or_else(|| s.get("domain")))
-                .and_then(|v| v.as_str())
-                .and_then(edition_of_domain);
-            CodebuddyTargetStatus {
-                key: match target {
-                    Target::Software => "software".into(),
-                    Target::IdeaPlugin => "idea".into(),
-                },
-                label: target.label().to_string(),
-                installed: installed || session.is_some(),
-                current_name: name,
-                current_uid: uid,
-                edition,
-            }
-        })
-        .collect()
+    let target = Target::Software;
+    let session = target.read_session(roots);
+    let account = session.as_ref().and_then(|s| s.get("account"));
+    let name = account
+        .and_then(|a| a.get("label").or_else(|| a.get("nickname")))
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let uid = account
+        .and_then(|a| a.get("uid"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    // 授权域可能在 `auth.domain`（标准会话），也可能被拍平到顶层（转换版会话）
+    let edition = session
+        .as_ref()
+        .and_then(|s| s.pointer("/auth/domain").or_else(|| s.get("domain")))
+        .and_then(|v| v.as_str())
+        .and_then(edition_of_domain);
+    vec![CodebuddyTargetStatus {
+        key: "software".into(),
+        label: target.label().to_string(),
+        installed: software_vscdb(roots).is_file() || session.is_some(),
+        current_name: name,
+        current_uid: uid,
+        edition,
+    }]
 }
-
 /// 端上当前登录的账号，连同它存的 WorkBuddy 票据。
 ///
 /// 端的会话里存的就是 WorkBuddy 的 `auth.accessToken` / `refreshToken` / `domain`。
@@ -263,58 +208,13 @@ fn ide_base(roots: &Roots) -> PathBuf {
     roots.appdata.join("CodeBuddy CN")
 }
 
-/// JetBrains 配置目录：默认 `%APPDATA%\JetBrains`，插件与 secret-storage.xml 都在它下面。
-/// 用户改过 idea.config.path（把 IDE 配置迁到别处）时用自定义目录覆盖。
-fn jetbrains_base(roots: &Roots) -> PathBuf {
-    let custom = crate::app::config::get().codebuddy.idea_dir;
-    let custom = custom.trim();
-    if !custom.is_empty() {
-        return PathBuf::from(custom);
-    }
-    roots.appdata.join("JetBrains")
-}
-
 fn software_vscdb(roots: &Roots) -> PathBuf {
     ide_base(roots).join("User/globalStorage/state.vscdb")
 }
 
-/// 本机所有**装了 CodeBuddy 插件**的 IDE 的 secret-storage.xml。
-///
-/// 判据是插件本体或凭据条目，不是「有没有 secret-storage.xml」——任何 JetBrains IDE
-/// 跑一次都会生成那个文件，按它写等于把 WorkBuddy 的令牌撒进用户所有 IDE 的密钥库。
-fn idea_stores(roots: &Roots) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    let Ok(dirs) = std::fs::read_dir(jetbrains_base(roots)) else {
-        return out;
-    };
-    for dir in dirs.flatten() {
-        let xml = dir.path().join("options").join("secret-storage.xml");
-        if !xml.is_file() {
-            continue;
-        }
-        let has_plugin = dir.path().join("plugins").join(PLUGIN_DIR).is_dir();
-        let has_entry = std::fs::read_to_string(&xml)
-            .map(|text| text.contains(PLUGIN_ENTRY_KEY))
-            .unwrap_or(false);
-        if has_plugin || has_entry {
-            out.push(xml);
-        }
-    }
-    out
-}
-
-/// `…\JetBrains\IntelliJIdea2026.3\options\secret-storage.xml` → `idea`
-fn host_stem_of(store: &Path) -> Option<&'static str> {
-    let product_dir = store.parent()?.parent()?.file_name()?;
-    crate::app::products::host_stem(&product_dir.to_string_lossy())
-}
-
 /// 目标客户端**当前**登录账号的 uid（会话保留的来源）。读不到返回 None。
-fn read_current_uid(roots: &Roots, target: Target) -> Option<String> {
-    let session = match target {
-        Target::Software => read_software_session(roots)?,
-        Target::IdeaPlugin => read_idea_session(roots)?,
-    };
+fn read_current_uid(roots: &Roots, _target: Target) -> Option<String> {
+    let session = read_software_session(roots)?;
     session
         .get("account")
         .and_then(|a| a.get("uid"))
@@ -377,53 +277,6 @@ fn read_software_session_inner(roots: &Roots) -> Result<Value> {
     let plain = secret::chromium_open(&key, &blob)?;
     serde_json::from_slice(&plain)
         .map_err(|e| AppError::new(ErrorKind::Invalid, format!("会话明文不是 JSON：{e}")))
-}
-
-/// 读插件在 secret-storage.xml 里的会话（明文 Entry）。
-///
-/// 多个 IDE 都装了插件时取**最近写过**的那份：同一台机器上可能在不同 IDE 登了不同账号，
-/// 遍历顺序随机会让「当前登录是谁」变成抽奖——切完把会话归到错的账号名下。
-fn read_idea_session(roots: &Roots) -> Option<Value> {
-    let mut stores = idea_stores(roots);
-    stores.sort_by_key(|path| std::cmp::Reverse(mtime_ms(path)));
-
-    let marker = format!("key=\"{PLUGIN_ENTRY_KEY}.new.accessToken\" value=\"");
-    for xml in stores {
-        let Ok(text) = std::fs::read_to_string(&xml) else {
-            continue;
-        };
-        // 这个 IDE 装了插件但没登过 CodeBuddy：换下一个。
-        // 早先这里是 `?`——一个空 store 就把整次读取结束掉，另一台已登录的 IDE 永远读不到。
-        let Some(at) = text.find(&marker) else {
-            continue;
-        };
-        let value_start = at + marker.len();
-        let Some(len) = text[value_start..].find('"') else {
-            continue;
-        };
-        let raw = unescape_xml(&text[value_start..value_start + len]);
-        if let Ok(doc) = serde_json::from_str::<Value>(&raw) {
-            return Some(doc);
-        }
-    }
-    None
-}
-
-fn mtime_ms(path: &Path) -> u128 {
-    std::fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|delta| delta.as_millis())
-        .unwrap_or(0)
-}
-
-fn unescape_xml(s: &str) -> String {
-    s.replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&")
 }
 
 /// 票据 → 插件存盘的转换版会话：递归解开 `$wbEncrypted`，再按
@@ -538,33 +391,6 @@ fn write_software(roots: &Roots, session: &Value) -> Result<PathBuf> {
     Ok(vscdb)
 }
 
-/// IDEA 插件：各 IDE 的 options/secret-storage.xml（明文 Entry，XML 转义）。
-/// 返回实际写入的文件；一个都没找到就报错。
-fn write_idea(roots: &Roots, session: &Value) -> Result<Vec<PathBuf>> {
-    let entry_key = "Tencent-Cloud.coding-copilot.new.accessToken";
-    let value = xml_escape(&serde_json::to_string(session)?);
-    let stores = idea_stores(roots);
-    if stores.is_empty() {
-        return Err(AppError::new(
-            ErrorKind::Io,
-            "没有找到 IDEA 的 secret-storage.xml（插件可能没安装/没登录过）",
-        ));
-    }
-    let mut written = Vec::new();
-    for xml in stores {
-        let text = std::fs::read_to_string(&xml).map_err(|e| {
-            AppError::new(ErrorKind::Io, format!("读 secret-storage.xml 失败：{e}"))
-        })?;
-        if !text.contains("<Scores>") {
-            continue;
-        }
-        let next = upsert_entry(&text, entry_key, &value);
-        fsx::write_atomic(&xml, next.as_bytes())?;
-        written.push(xml);
-    }
-    Ok(written)
-}
-
 /// 软件的 secret 键名（VSCode SecretStorage 的 `secret://` 命名）。
 fn software_secret_key(key: &str) -> String {
     format!(r#"secret://{{"extensionId":"tencent-cloud.coding-copilot","key":"{key}"}}"#)
@@ -595,34 +421,8 @@ fn prune_account_caches(roots: &Roots, target: Target) -> Result<u32> {
                 removed += rows as u32;
             }
         }
-        Target::IdeaPlugin => {
-            for xml in idea_stores(roots) {
-                let text = std::fs::read_to_string(&xml).map_err(|e| {
-                    AppError::new(ErrorKind::Io, format!("读 secret-storage.xml 失败：{e}"))
-                })?;
-                let mut next = text.clone();
-                for key in ACCOUNT_CACHE_KEYS {
-                    if let Some(pruned) = remove_entry(&next, key) {
-                        next = pruned;
-                        removed += 1;
-                    }
-                }
-                if next != text {
-                    fsx::write_atomic(&xml, next.as_bytes())?;
-                }
-            }
-        }
     }
     Ok(removed)
-}
-
-/// 删掉一条 `<Entry key="…" … />`；没有就返回 None。
-fn remove_entry(xml: &str, key: &str) -> Option<String> {
-    let marker = format!("key=\"{key}\"");
-    let at = xml.find(&marker)?;
-    let start = xml[..at].rfind("<Entry")?;
-    let end = xml[at..].find("/>").map(|i| at + i + 2)?;
-    Some(format!("{}{}", &xml[..start], &xml[end..]))
 }
 
 /// 目标客户端当前会话里的 auth 配置 id（切号时沿用，保证旧格式字段与客户端一致）。
@@ -632,41 +432,6 @@ fn existing_auth_id(roots: &Roots, target: Target) -> Option<String> {
         .get("id")
         .and_then(|v| v.as_str())
         .map(str::to_string)
-}
-
-/// 把 `<Entry key=… value=… />` 整条换掉；没有就插到 `<Scores>` 之后。
-fn upsert_entry(xml: &str, key: &str, value: &str) -> String {
-    let marker = format!("key=\"{key}\"");
-    if let Some(at) = xml.find(&marker) {
-        let start = xml[..at].rfind("<Entry").unwrap_or(at);
-        let end = xml[at..]
-            .find("/>")
-            .map(|i| at + i + 2)
-            .unwrap_or_else(|| xml.len());
-        return format!(
-            "{}<Entry key=\"{key}\" value=\"{value}\" />{}",
-            &xml[..start],
-            &xml[end..]
-        );
-    }
-    const SCORES: &str = "<Scores>";
-    if let Some(pos) = xml.find(SCORES) {
-        let insert_at = pos + SCORES.len();
-        return format!(
-            "{}\n        <Entry key=\"{key}\" value=\"{value}\" />{}",
-            &xml[..insert_at],
-            &xml[insert_at..]
-        );
-    }
-    xml.to_string()
-}
-
-fn xml_escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
 }
 
 // ---------------------------------------------------------------- 会话保留
@@ -765,7 +530,6 @@ pub fn switch_target(
     target: Target,
 ) -> Result<SwitchOutcome> {
     // 在跑就不能写：先按本机实际安装情况算出「谁在占着这些文件」。
-    // 插件没有自己的进程，宿主是装了插件的那个 JetBrains IDE。
     let processes = target.host_processes(roots);
     let refs: Vec<&str> = processes.iter().map(String::as_str).collect();
     switch_target_with(roots, uid, name, edition, target, &refs)
@@ -814,14 +578,8 @@ fn switch_target_with(
     // 会话保留的来源：目标客户端当前登录的账号（写盘前读，之后就是新账号了）
     let from_uid = read_current_uid(roots, target);
 
-    match target {
-        Target::Software => {
-            write_software(roots, &session)?;
-        }
-        Target::IdeaPlugin => {
-            write_idea(roots, &session)?;
-        }
-    };
+    write_software(roots, &session)?;
+
 
     // 账号信息与权限同步：清账号作用域的模型/产品缓存，切完立刻按新账号拉取
     let pruned = prune_account_caches(roots, target).unwrap_or_else(|e| {
@@ -1005,63 +763,7 @@ mod tests {
         assert!(matches!(err.kind, ErrorKind::Invalid));
     }
 
-    /// IDEA 写入面：替换已有 Entry / 缺失时插入。
-    #[test]
-    fn idea_writer_upserts_entry() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let xml = dir
-            .path()
-            .join("JetBrains/IntelliJIdea2026.2/options/secret-storage.xml");
-        std::fs::create_dir_all(xml.parent().unwrap()).unwrap();
-        // 插件装着、还没登录——这是「首次切换」的真实形态：有插件目录、没有凭据条目。
-        // 只有 secret-storage.xml 的 IDE 不算 CodeBuddy 宿主，不会被写。
-        std::fs::create_dir_all(
-            dir.path()
-                .join("JetBrains/IntelliJIdea2026.2/plugins/coding-copilot-jetbrains"),
-        )
-        .unwrap();
-        std::fs::write(
-            &xml,
-            r#"<application>
-    <component name="SecretStorage">
-      <Scores>
-        <Entry key="other" value="1" />
-      </Scores>
-    </component>
-  </application>"#,
-        )
-        .unwrap();
 
-        let session = build_session(&ticket(), Target::IdeaPlugin.auth_config_id()).unwrap();
-        let written = write_idea(&roots(&dir), &session).unwrap();
-        assert_eq!(written.len(), 1);
-
-        let text = std::fs::read_to_string(&xml).unwrap();
-        assert!(text.contains("Tencent-Cloud.coding-copilot.new.accessToken"));
-        assert!(text.contains("u-1+tok-A"));
-        assert!(text.contains("other"), "原有条目不能被抹掉");
-
-        // 再写一次：替换而不是叠加
-        let session2 = json!({"account": {"uid": "u-2"}, "converted": true});
-        write_idea(&roots(&dir), &session2).unwrap();
-        let text2 = std::fs::read_to_string(&xml).unwrap();
-        assert!(text2.contains("u-2"));
-        assert!(!text2.contains("u-1+tok-A"));
-        assert_eq!(
-            text2
-                .matches("Tencent-Cloud.coding-copilot.new.accessToken")
-                .count(),
-            1
-        );
-    }
-
-    #[test]
-    fn idea_writer_errors_when_no_secret_storage() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let session = build_session(&ticket(), "x").unwrap();
-        let err = write_idea(&roots(&dir), &session).unwrap_err();
-        assert!(matches!(err.kind, ErrorKind::Io));
-    }
 
     /// 运行中拒绝：一个字节都不写。
     #[test]
@@ -1087,116 +789,9 @@ mod tests {
         assert!(matches!(err.kind, ErrorKind::SessionStateMissing));
     }
 
-    #[test]
-    fn xml_escape_is_reversible_enough_for_attributes() {
-        assert_eq!(xml_escape(r#"a"b&c<d>"#), "a&quot;b&amp;c&lt;d&gt;");
-    }
 
-    /// 回归：插件的「在运行」判据必须是带 `.exe` 的宿主进程名。
-    ///
-    /// 早先写的是 `["idea64", "idea"]`，而 `process_running` 比对的是任务管理器里的
-    /// `szExeFile`（`idea64.exe`），永远匹配不上——守卫形同虚设，写进去的登录态
-    /// 会被 IDE 退出时回写覆盖，用户看到的就是「切了没生效」。
-    #[test]
-    fn idea_plugin_guard_uses_full_exe_names() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let roots = roots(&dir);
-        let host = roots.appdata.join("JetBrains/IntelliJIdea2026.3");
-        std::fs::create_dir_all(host.join("options")).unwrap();
-        std::fs::create_dir_all(host.join("plugins/coding-copilot-jetbrains")).unwrap();
-        std::fs::write(
-            host.join("options/secret-storage.xml"),
-            b"<Scores></Scores>",
-        )
-        .unwrap();
 
-        let names = Target::IdeaPlugin.host_processes(&roots);
-        assert!(names.iter().any(|n| n == "idea64.exe"), "{names:?}");
-        assert!(names.iter().any(|n| n == "idea.exe"), "{names:?}");
-        assert!(
-            names.iter().all(|n| n.to_lowercase().ends_with(".exe")),
-            "必须是 exe 全名：{names:?}"
-        );
-        // CodeBuddy IDE 是固定进程名，不受 JetBrains 目录影响
-        assert_eq!(
-            Target::Software.host_processes(&roots),
-            vec!["CodeBuddy CN.exe", "CodeBuddy.exe"]
-        );
-    }
 
-    /// 只碰装了插件的 IDE。
-    ///
-    /// 任何 JetBrains IDE 跑一次都会生成 `secret-storage.xml`；按「有这个文件」就写，
-    /// 等于把 WorkBuddy 的令牌撒进用户所有 IDE 的密钥库（GoLand / PyCharm 都会中招）。
-    #[test]
-    fn idea_stores_only_touch_ides_with_the_plugin() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let roots = roots(&dir);
-        let jb = roots.appdata.join("JetBrains");
-
-        // 没装插件：只有 IDE 自己的密钥库
-        std::fs::create_dir_all(jb.join("GoLand2026.1/options")).unwrap();
-        std::fs::write(
-            jb.join("GoLand2026.1/options/secret-storage.xml"),
-            b"<Scores></Scores>",
-        )
-        .unwrap();
-        // 装了插件
-        std::fs::create_dir_all(jb.join("IntelliJIdea2026.3/options")).unwrap();
-        std::fs::create_dir_all(jb.join("IntelliJIdea2026.3/plugins/coding-copilot-jetbrains"))
-            .unwrap();
-        std::fs::write(
-            jb.join("IntelliJIdea2026.3/options/secret-storage.xml"),
-            b"<Scores></Scores>",
-        )
-        .unwrap();
-
-        let stores = idea_stores(&roots);
-        assert_eq!(stores.len(), 1, "{stores:?}");
-        assert!(stores[0].starts_with(jb.join("IntelliJIdea2026.3")));
-    }
-
-    /// 回归：装了插件但没登过 CodeBuddy 的 IDE 不能把整次读取结束掉。
-    ///
-    /// 旧实现在循环里用 `?`——第一个 store 没有条目就直接 return None，
-    /// 另一台已经登录的 IDE 永远读不到，状态显示「未登录」、切换也不迁移会话。
-    #[test]
-    fn read_idea_session_skips_hosts_without_a_ticket() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let roots = roots(&dir);
-        let jb = roots.appdata.join("JetBrains");
-        let doc = json!({"account": {"uid": "u-9"}, "auth": {"domain": "www.workbuddy.cn"}});
-        let entry = format!(
-            r#"<Scores><Entry key="{}.new.accessToken" value="{}" /></Scores>"#,
-            PLUGIN_ENTRY_KEY,
-            xml_escape(&serde_json::to_string(&doc).unwrap())
-        );
-
-        // IntelliJ 有票据（更旧）；PyCharm 装了插件没登录（更新，会被先读到）
-        for (name, body, secs_ago) in [
-            ("IntelliJIdea2026.3", entry, 600u64),
-            ("PyCharm2026.1", "<Scores></Scores>".to_string(), 0u64),
-        ] {
-            let host = jb.join(name);
-            std::fs::create_dir_all(host.join("options")).unwrap();
-            std::fs::create_dir_all(host.join("plugins/coding-copilot-jetbrains")).unwrap();
-            let xml = host.join("options/secret-storage.xml");
-            std::fs::write(&xml, body).unwrap();
-            set_mtime(&xml, secs_ago);
-        }
-
-        let session = read_idea_session(&roots).expect("应跳过空 store 读到 IntelliJ 的票据");
-        assert_eq!(
-            session.pointer("/account/uid").and_then(|v| v.as_str()),
-            Some("u-9")
-        );
-    }
-
-    fn set_mtime(path: &Path, secs_ago: u64) {
-        let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
-        let time = std::time::SystemTime::now() - std::time::Duration::from_secs(secs_ago);
-        file.set_modified(time).unwrap();
-    }
 
     /// 会话保留：源树整棵挪到目标账号名下，源不留残骸、目标已有的文件不被覆盖。
     #[test]
@@ -1278,74 +873,7 @@ mod tests {
         assert_eq!(session, 1, "登录凭据不能被当成缓存清掉");
     }
 
-    /// IDEA 端同样：只清缓存 Entry，会话 Entry 留着。
-    #[test]
-    fn prune_caches_keeps_the_idea_session_entry() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let xml = dir
-            .path()
-            .join("JetBrains/IntelliJIdea2026.2/options/secret-storage.xml");
-        std::fs::create_dir_all(xml.parent().unwrap()).unwrap();
-        std::fs::write(
-            &xml,
-            r#"<application>
-    <component name="SecretStorage">
-      <Scores>
-        <Entry key="Tencent-Cloud.coding-copilot.new.accessToken" value="{}" />
-        <Entry key="CodeBuddy-Product-Cache" value="1" />
-        <Entry key="ACC_SHARE_CACHE_PRODUCT_MODELS" value="2" />
-      </Scores>
-    </component>
-  </application>"#,
-        )
-        .unwrap();
 
-        let removed = prune_account_caches(&roots(&dir), Target::IdeaPlugin).unwrap();
-        assert_eq!(removed, 2);
-
-        let text = std::fs::read_to_string(&xml).unwrap();
-        assert!(!text.contains("CodeBuddy-Product-Cache"));
-        assert!(!text.contains("ACC_SHARE_CACHE_PRODUCT_MODELS"));
-        assert!(text.contains("Tencent-Cloud.coding-copilot.new.accessToken"));
-    }
-
-    /// 状态展示：未登录 → installed=false / 无昵称；有会话 → 昵称 + 版本。
-    #[test]
-    fn statuses_read_current_account_and_edition() {
-        let dir = tempfile::TempDir::new().unwrap();
-        let roots = roots(&dir);
-        let before = statuses(&roots);
-        assert_eq!(before.len(), 2);
-        assert!(before
-            .iter()
-            .all(|s| s.current_name.is_none() && !s.installed));
-
-        let xml = dir
-            .path()
-            .join("JetBrains/IntelliJIdea2026.2/options/secret-storage.xml");
-        std::fs::create_dir_all(xml.parent().unwrap()).unwrap();
-        let session = json!({
-            "account": {"uid": "u-9", "label": "凌致", "nickname": "凌致"},
-            "auth": {"domain": "www.workbuddy.ai"},
-        });
-        let value = xml_escape(&serde_json::to_string(&session).unwrap());
-        std::fs::write(
-            &xml,
-            format!(
-                r#"<application><component name="SecretStorage"><Scores>
-        <Entry key="Tencent-Cloud.coding-copilot.new.accessToken" value="{value}" />
-      </Scores></component></application>"#
-            ),
-        )
-        .unwrap();
-
-        let after = statuses(&roots);
-        let idea = after.iter().find(|s| s.key == "idea").unwrap();
-        assert!(idea.installed);
-        assert_eq!(idea.current_name.as_deref(), Some("凌致"));
-        assert_eq!(idea.current_uid.as_deref(), Some("u-9"));
-        assert_eq!(idea.edition.as_deref(), Some("intl"), "授权域决定版本");
-    }
 
     /// 另一个平台的会话不受影响：切软件只动 CodeBuddyIDE。
     #[test]

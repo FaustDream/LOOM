@@ -1,6 +1,6 @@
 // 账号运行参数：嵌在设置页的「账号配置」标签里，不再占一级页面。
-// 定时任务已拆到独立一级页；这里只保留签到节奏、网络、旅行记录、
-// 技能刷新与 CodeBuddy 目录等本地参数。
+// 定时任务已拆到独立一级页；这里只保留签到节奏、网络、旅行记录与
+// CodeBuddy IDE 目录等本地参数。
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Section } from '@/components/ui/card';
@@ -58,7 +58,6 @@ export default function AccountConfigPage() {
         checkin: draft.checkin,
         network: draft.network,
         codebuddy: draft.codebuddy,
-        hub: draft.hub,
         activity: { ...base.activity, travel_events_limit: draft.activity.travel_events_limit },
       };
       if ((await runCmd('config_set', { config: merged })) === undefined) return;
@@ -152,24 +151,9 @@ export default function AccountConfigPage() {
           />
           <span className="text-xs text-muted">每账号保留（10-500）</span>
         </label>
-        <label className="flex items-center gap-4 text-sm">
-          <span className="w-28 shrink-0 text-muted">技能刷新</span>
-          <Picker
-            label="技能刷新"
-            value={String(draft.hub.watch_interval_secs)}
-            onValueChange={(next) =>
-              patch({ hub: { ...draft.hub, watch_interval_secs: numOr(next, 3) } })
-            }
-            options={[0, 1, 2, 3, 5, 10, 30].map((secs) => ({
-              value: String(secs),
-              label: secs === 0 ? '仅启动时' : `${secs} 秒`,
-            }))}
-          />
-          <span className="text-xs text-muted">技能 / MCP 变更检测间隔</span>
-        </label>
       </div>
 
-      {/* CodeBuddy 两个客户端的数据目录：改过安装/配置目录才需要填。 */}
+      {/* CodeBuddy IDE 的数据目录：改过安装/数据目录才需要填。 */}
       <div className="mt-4 border-t border-line pt-3">
         <div className="mb-2 text-xs font-semibold text-fg2">CodeBuddy 客户端目录（可选）</div>
         <div className="grid gap-x-6 gap-y-3 md:grid-cols-2">
@@ -181,17 +165,6 @@ export default function AccountConfigPage() {
               placeholder="%APPDATA%\CodeBuddy CN"
               onChange={(e) =>
                 patch({ codebuddy: { ...draft.codebuddy, ide_dir: e.target.value } })
-              }
-            />
-          </label>
-          <label className="flex items-center gap-4 text-sm">
-            <span className="w-28 shrink-0 text-muted">插件（IDEA）</span>
-            <Input
-              className="min-w-0 flex-1"
-              value={draft.codebuddy.idea_dir}
-              placeholder="%APPDATA%\JetBrains"
-              onChange={(e) =>
-                patch({ codebuddy: { ...draft.codebuddy, idea_dir: e.target.value } })
               }
             />
           </label>
@@ -207,9 +180,7 @@ export default function AccountConfigPage() {
             ['请求超时', '单次请求最多等多少秒。走代理或平台慢时调大，能少一些「超时」失败；调太小会把本来能成的请求判成失败。'],
             ['GET 重试', '只读请求（查积分/查状态）失败后再试几次。写动作不重试，避免重复提交。'],
             ['旅行记录条数', '每个账号保留多少条旅行/活动记录。只影响显示与本机存储，不影响平台数据。'],
-            ['技能刷新', '技能库、各平台技能目录与 MCP 配置的变更检测间隔：别的客户端写入或手工拷贝文件后，界面最多等这么久就会自动刷新。调小更及时、更费磁盘 IO；「仅启动时」= 只在启动后同步一次，之后不再检测。'],
             ['CodeBuddy IDE', 'IDE 的数据目录（缺省 %APPDATA%\\CodeBuddy CN）；改过安装目录才需要填，留空用缺省。'],
-            ['插件（IDEA）', 'JetBrains 配置目录（缺省 %APPDATA%\\JetBrains）；改过 idea.config.path 才需要填，留空用缺省。'],
           ].map(([name, desc]) => (
             <div key={name}>
               <dt className="font-medium text-fg2">{name}</dt>

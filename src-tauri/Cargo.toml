@@ -14,6 +14,12 @@ path = "src/lib.rs"
 name = "ai-manager"
 path = "src/bin/ai-manager.rs"
 
+# 独立无界面签到服务：只跑签到调度，可部署到服务器 24h 常驻。
+# `export` 子命令把本机 DPAPI 凭据重加密成可跨平台携带的库。
+[[bin]]
+name = "checkin-server"
+path = "src/bin/checkin-server.rs"
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -30,9 +36,8 @@ md-5 = "0.10"
 rust_xlsxwriter = "0.79"
 # 重新封 Chromium 信封时的 nonce（系统 CSPRNG）
 getrandom = "0.2"
-# 签到 / 积分的唯一网络库；Windows 上 native-tls = schannel，
-# 不引入 OpenSSL、也不用 rustls（那套会多背 1MB 以上）
-reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "stream"] }
+# 签到 / 积分的唯一网络库按目标平台拆分：
+# Windows 用 native-tls(schannel) 不背 OpenSSL；Linux 服务器用 rustls-tls。
 chrono = { version = "0.4", features = ["serde", "clock"] }
 rusqlite = { version = "0.32", features = ["bundled", "backup"] }
 async-trait = "0.1"
@@ -44,7 +49,17 @@ futures-util = "0.3"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 # SSE 事件流要把 broadcast Receiver 转成 Stream
 tokio-stream = { version = "0.1", features = ["sync"] }
-# 只开用得到的特性：windows crate 的元数据很大，全开会显著拖慢编译
+# D8 类型同步：仅 ts feature 下编译，默认构建 / release 产物不含它。
+# cargo test --features ts 时把全部 IPC 载荷类型生成到 ../src/lib/types/，
+# CI 里用 git status 校验「生成物 = 提交物」。用 v8：i64 生成 number（v10 起改成 bigint）。
+ts-rs = { version = "8", optional = true, features = ["serde-compat", "chrono-impl", "no-serde-warnings"] }
+# 应用配置文件（data/config.toml）
+toml = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "native-tls", "stream"] }
+# 只开用得到的特性：windows crate 的元数据很大，全开会显著拖慢编译。
+# 只在 Windows 目标引入；Linux 服务器签到服务不需要 Windows API。
 windows = { version = "0.58", features = [
     "Win32_Foundation",
     "Win32_Security_Cryptography",      # DPAPI：CryptProtectData / CryptUnprotectData
@@ -57,12 +72,9 @@ windows = { version = "0.58", features = [
     "Win32_UI_WindowsAndMessaging",     # FindWindowW / SetForegroundWindow：二次启动唤出已有窗口
     "Win32_UI_Shell",                   # ShellExecuteW：用默认浏览器打开登录页
 ] }
-# D8 类型同步：仅 ts feature 下编译，默认构建 / release 产物不含它。
-# cargo test --features ts 时把全部 IPC 载荷类型生成到 ../src/lib/types/，
-# CI 里用 git status 校验「生成物 = 提交物」。用 v8：i64 生成 number（v10 起改成 bigint）。
-ts-rs = { version = "8", optional = true, features = ["serde-compat", "chrono-impl", "no-serde-warnings"] }
-# 应用配置文件（data/config.toml）
-toml = "0.8"
+
+[target.'cfg(not(windows))'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 
 [features]
 ts = ["dep:ts-rs"]

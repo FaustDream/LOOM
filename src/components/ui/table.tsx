@@ -85,7 +85,7 @@ export interface DataTableProps<R> {
   rowHint?: (row: R) => string | undefined;
   rowClassName?: (row: R) => string;
   stickyHead?: boolean;
-  /** 紧凑密度（hub 系列）：px-2 py-1 / px-2 py-1.5；默认 px-2.5 */
+  /** 紧凑密度：px-2 py-1 / px-2 py-1.5；默认 px-2.5 */
   dense?: boolean;
   className?: string;
   style?: CSSProperties;

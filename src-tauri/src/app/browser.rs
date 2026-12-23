@@ -8,8 +8,11 @@
 //! Edge 是 Windows 内置，所以「一个都找不到」基本不会发生。
 
 use crate::app::error::{AppError, ErrorKind, Result};
+#[cfg(not(windows))]
+use crate::app::process::HKEY_CURRENT_USER;
 use crate::app::process::reg_read_string;
 use std::path::PathBuf;
+#[cfg(windows)]
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
 /// 默认浏览器的 ProgId 所在位置（HKCU 下，跟随当前用户的选择）。

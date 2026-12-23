@@ -68,8 +68,8 @@ pub fn local_dt(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Local> {
 pub fn sample_account(iid: &str, _live: bool) -> Account {
     Account {
         iid: iid.to_string(),
-        platform: PlatformKey::QoderCn,
-        platform_label: "Qoder CN".into(),
+        platform: PlatformKey::WorkBuddy,
+        platform_label: "WorkBuddy 国内版".into(),
         account_id: iid.split(':').nth(1).unwrap_or(iid).to_string(),
         name: "测试账号".into(),
         expires_at: None,

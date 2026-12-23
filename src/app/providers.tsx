@@ -5,15 +5,12 @@ import { listen } from '@/lib/events';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui';
-import { queryCmd } from '@/lib/cmd';
 import type {
   AccountView,
   LoginOutcome,
   LogLine,
   RoundResult,
   SessionScanReport,
-  ZcodeAccountResult,
-  ZcodeQuotaOverview,
 } from '@/lib/types';
 
 const queryClient = new QueryClient({
@@ -33,7 +30,7 @@ const shellBridges = Object.entries(
 );
 
 /** 事件桥：后端推 log:line / session:scan / checkin:round / credits:round /
- *  claim:recorded / activity:round / zcode:claim / zcode:quota / zcode:login / account:login / hub:changed，
+ *  claim:recorded / activity:round / account:login，
  *  前端在这里统一接住，按能力失效对应查询——页面不用自己 listen。 */
 function EventBridges() {
   const qc = useQueryClient();
@@ -91,25 +88,6 @@ function EventBridges() {
         qc.invalidateQueries({ queryKey: ['detail'] });
         qc.invalidateQueries({ queryKey: ['accounts'] });
       }),
-      listen<string>('zcode:claim', (e) => {
-        toast(`ZCode 自动领取：${e.payload}`);
-      }),
-      // ZCode 额度读数（定时刷新、切换 / 保存登录后的补刷）：直接并到对应那一行上，
-      // 卡片的进度条立刻换新值，不必等下一次整表重取
-      listen<{ iid: string; overview: ZcodeQuotaOverview }>('zcode:quota', (e) => {
-        const { iid, overview } = e.payload ?? {};
-        if (!iid || !overview) return;
-        qc.setQueryData<AccountView[]>(['accounts'], (rows) =>
-          rows?.map((row) => (row.iid === iid ? { ...row, zcode_quota: overview } : row)),
-        );
-      }),
-      // 添加账号 / 保存登录的结果（成功失败都推）：账号库可能变了，列表与「当前登录」重拉；
-      // 弹窗自己会弹结论，这里不重复提示
-      listen<ZcodeAccountResult>('zcode:login', () => {
-        qc.invalidateQueries({ queryKey: ['accounts'] });
-        qc.invalidateQueries({ queryKey: ['current'] });
-        qc.invalidateQueries({ queryKey: ['switchable'] });
-      }),
       // 彻底删除在后台任务里跑，结束时推一条结果：刷新两个列表 + 告知结果
       listen<{
         deleted?: number;
@@ -144,20 +122,8 @@ function EventBridges() {
       listen<LogLine>('log:line', (e) => {
         qc.setQueryData<LogLine[]>(['log-live'], (old) => [...(old ?? []).slice(-299), e.payload]);
       }),
-      // 技能库 / 平台技能目录 / MCP 配置被改动（应用内动作、别的客户端或手工拷贝）：
-      // 后端轮询到变化就推一条，这里重取快照——不必重启，也不用用户点刷新
-      listen<unknown>('hub:changed', () => {
-        qc.invalidateQueries({ queryKey: ['hub'] });
-      }),
     ];
-    // 启动就把唯一一个「重」查询预热掉：技能库要遍历各软件的技能目录（实测 ~0.85s），
-    // 其余查询都在 20ms 内。等用户点开「技能」再去读，那半秒多的骨架就躲不掉了。
-    // 延 200ms 是让首屏那几条毫秒级查询先跑完，别在启动瞬间跟它们抢。
-    const warm = window.setTimeout(() => {
-      void qc.prefetchQuery({ queryKey: ['hub'], queryFn: () => queryCmd('hub_snapshot') });
-    }, 200);
     return () => {
-      window.clearTimeout(warm);
       unbinds.forEach((p) => p.then((fn) => fn()).catch(() => {}));
     };
   }, [qc]);

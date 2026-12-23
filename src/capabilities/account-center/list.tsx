@@ -6,10 +6,8 @@
 // 字段数据仍来自 columns.ts：格式化、健康装饰与排序口径只有一份，不另写一套。
 //
 // **组头 + 卡片是操作面**：平台共有的写操作（重扫 / 刷新全部额度）放组头，
-// 针对单个账号的切换 / 恢复 / 重新授权 / 启停 / 删除收在卡片名一行的图标区，详情弹窗只读。
-// ZCode 是例外：它是「账号库」而不是「客户端里扫出来的登录」，保存登录 / 切换 / 额度 /
-// 活动领取都自成一套，整组交给 zcode/ZcodeGroup 渲染，这里只保留组头（拖动排序与重扫）。
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+// 针对单个账号的切换 / 恢复 / 重新授权 / 删除收在卡片名一行的图标区，详情弹窗只读。
+import { useEffect, useMemo, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { cn } from '@/components/ui/button';
 import { SkeletonBlock } from '@/components/ui/form';
@@ -48,7 +46,6 @@ import {
   gateVisible,
   groupAccounts,
   groupActionsFor,
-  presentationFor,
   type AccountGroup,
   type FeatureGateView,
   type GroupActionKey,
@@ -61,10 +58,6 @@ import {
   quotaPayloadToLiveMap,
   quotaStatusText,
 } from './quota-presentation';
-
-// 按需加载：没有 ZCode 账号的用户不必一进页面就下载账号库这一组（工具条、卡片、登录弹窗）的代码；
-// 验证码弹窗由全局兜底按需加载，两边共用同一个分包
-const ZcodeGroup = lazy(() => import('./zcode/ZcodeGroup'));
 
 type Badge = { text: string; tone: 'ok' | 'muted' };
 
@@ -207,8 +200,6 @@ function CellText({
 export interface CardHandlers {
   onSwitch: (row: AccountView) => void;
   onSwitchIde: (row: AccountView) => void;
-  onSwitchIdea: (row: AccountView) => void;
-  onToggleEnabled: (row: AccountView) => void;
   onDelete: (row: AccountView) => void;
   /** 参与 / 退出自动签到（账号级开关） */
   onToggleCheckin: (row: AccountView) => void;
@@ -231,7 +222,6 @@ export interface AccountListProps {
   capability: CapabilityCheck;
   canSwitch: (row: AccountView) => boolean;
   canSwitchIde: (row: AccountView) => boolean;
-  canSwitchIdea: (row: AccountView) => boolean;
   /** 每个账号每项自动任务的最终生效结果：卡片的「参与签到」开关读它 */
   effective?: Record<string, Record<string, EffectiveTask>>;
   /** 功能开关：平台总闸控组头按钮是否显示，账号开关控该账号能否使用（置灰） */
@@ -256,10 +246,6 @@ export interface AccountListProps {
   moveGroup: (key: string, delta: number) => void;
   handlers: CardHandlers;
   loading: boolean;
-  /** ZCode 账号库自己改了库（保存登录 / 添加 / 切换 / 删除）：页面据此重取「当前登录」「可切换」这些它关心的查询 */
-  onAccountsChanged?: () => void;
-  /** ZCode 账号库有动作在途时回传的忙碌键：它改写客户端登录态，整页的锁要一起落下 */
-  onBusyChange?: (busy: string | null) => void;
 }
 
 function groupBadge(row: AccountView, props: AccountListProps): Badge | undefined {
@@ -325,7 +311,7 @@ function GroupHeader({ group, props }: { group: AccountGroup; props: AccountList
   const handlers: Record<GroupActionKey, (target: AccountGroup) => void> = {
     quota: props.handlers.onGroupQuota,
   };
-  const hasEnabled = group.rows.some((row) => row.enabled);
+  const hasEnabled = group.rows.length > 0;
   // 平台总闸关掉 = 这一类入口在这个平台不再显示；账号开关全关 = 按钮还在但置灰不可点。
   const platformGate = (key: GroupActionKey) => gateVisible(props.featureGates, group.key, key);
   const rowGate = (key: GroupActionKey, iid: string) => gateUsable(props.featureGates, iid, key);
@@ -336,7 +322,7 @@ function GroupHeader({ group, props }: { group: AccountGroup; props: AccountList
   )
     .filter((action) => platformGate(action.key))
     .map((action) => {
-      const disabled = !group.rows.some((row) => row.enabled && rowGate(action.key, row.iid));
+      const disabled = !group.rows.some((row) => rowGate(action.key, row.iid));
       const item: GroupActionItem = {
         ...action,
         disabled,
@@ -419,21 +405,10 @@ function cardActions(row: AccountView, props: AccountListProps): CardAction[] {
       onClick: () => h.onSwitchIde(row),
     });
   }
-  if (capable('switch_idea') && props.canSwitchIdea(row)) {
-    actions.push({
-      key: 'switch-idea',
-      label: '切换 IDEA 插件登录',
-      icon: <ICONS.plugin size={15} />,
-      disabled: !!props.busyKey,
-      busy: busyOf('switch-idea'),
-      onClick: () => h.onSwitchIdea(row),
-    });
-  }
   // 重新授权补的是这一个账号的凭据：平台总闸控显隐，账号开关控这个号能不能点。
   if (
     capable('login') &&
-    gateVisible(props.featureGates, platformOf(row), 'reauth') &&
-    row.enabled
+    gateVisible(props.featureGates, platformOf(row), 'reauth')
   ) {
     actions.push({
       key: 'reauth',
@@ -443,15 +418,6 @@ function cardActions(row: AccountView, props: AccountListProps): CardAction[] {
       onClick: () => h.onReauth(row),
     });
   }
-  // 共有操作已提到组头：卡片只留账号专属动作，加上常驻的启停 / 删除图标。
-  actions.push({
-    key: 'power',
-    label: row.enabled ? '停用账号' : '启用账号',
-    icon: <ICONS.power size={15} />,
-    disabled: !!props.busyKey,
-    busy: busyOf('enabled'),
-    onClick: () => h.onToggleEnabled(row),
-  });
   actions.push({
     key: 'delete',
     label: '删除账号',
@@ -478,13 +444,11 @@ function rowState(row: AccountView, props: AccountListProps) {
   const dropBefore = props.dropAt?.iid === row.iid && props.dropAt.before;
   const dropAfter = props.dropAt?.iid === row.iid && !props.dropAt.before;
   const selectedRow = props.selected === row.iid;
-  const dim = !row.enabled;
   return {
     isDragging,
     dropBefore,
     dropAfter,
     selectedRow,
-    dim,
     dropStyle:
       dropBefore
         ? { boxShadow: 'inset 0 2px 0 var(--color-accent)' }
@@ -492,32 +456,6 @@ function rowState(row: AccountView, props: AccountListProps) {
           ? { boxShadow: 'inset 0 -2px 0 var(--color-accent)' }
           : undefined,
   };
-}
-
-/**
- * ZCode 分组：组头照旧（拖动排序、账号数、重扫客户端），其下的工具条、行为设置与卡片
- * 都由账号库组件自己画——保存登录 / 切换 / 额度 / 活动领取是一套自成体系的操作，
- * 塞进通用卡片只会两边都别扭。功能开关的「领取活动」两层判据沿用账号中心同一份。
- */
-function ZcodeSection({ group, props }: { group: AccountGroup; props: AccountListProps }) {
-  return (
-    <section data-group={group.key} className="flex min-w-0 flex-col gap-3">
-      <GroupHeader group={group} props={props} />
-      <Suspense fallback={<SkeletonBlock rows={4} className="rounded-xl bg-card p-4 shadow-card" />}>
-        <ZcodeGroup
-          rows={group.rows}
-          busyKey={props.busyKey}
-          claimGate={{
-            platform: gateVisible(props.featureGates, group.key, 'claim'),
-            account: (iid) => gateUsable(props.featureGates, iid, 'claim'),
-          }}
-          onAccountsChanged={props.onAccountsChanged}
-          onBusyChange={props.onBusyChange}
-          onOpenDetail={(row) => props.onSelect(row.iid)}
-        />
-      </Suspense>
-    </section>
-  );
 }
 
 export function AccountList(props: AccountListProps) {
@@ -554,7 +492,7 @@ export function AccountList(props: AccountListProps) {
     queries: rows.map((row) => ({
       queryKey: ['model-free-quota', row.iid],
       queryFn: () => queryCmd('model_free_quota', { iid: row.iid }),
-      enabled: row.platform === 'workbuddy' && row.enabled,
+      enabled: row.platform === 'workbuddy',
       staleTime: QUOTA_POLL_MS,
       refetchInterval: QUOTA_POLL_MS,
       retry: false,
@@ -580,7 +518,7 @@ export function AccountList(props: AccountListProps) {
   const liveTargets = useMemo(
     () =>
       rows
-        .filter((row) => row.platform === 'workbuddy' && row.enabled)
+        .filter((row) => row.platform === 'workbuddy')
         .flatMap((row) =>
           freeQuotaModels(isIntl(row)).map((m) => ({ iid: row.iid, model: m.probeModel })),
         ),
@@ -659,14 +597,10 @@ export function AccountList(props: AccountListProps) {
 
   const cell = (key: string, row: AccountView) =>
     byKey.get(key)?.cell(row, props.queryErrors, props.featureOn);
-  const zcodeMissing = !groups.some((group) => group.key === 'zcode');
 
   return (
     <div className="flex flex-col gap-6" aria-label="账号列表">
-      {groups.map((group) =>
-        group.key === 'zcode' ? (
-          <ZcodeSection key={group.key} group={group} props={props} />
-        ) : (
+      {groups.map((group) => (
           <section key={group.key} data-group={group.key} className="min-w-0">
             <GroupHeader group={group} props={props} />
 
@@ -696,7 +630,6 @@ export function AccountList(props: AccountListProps) {
                 checkin: checkinCell,
                 expiring: expiringCell,
                 login: loginCell,
-                enabled: row.enabled,
                 failKind: row.last_fail_kind,
               });
                 const checkinSwitch = showCheckinSwitch ? (
@@ -734,7 +667,6 @@ export function AccountList(props: AccountListProps) {
                       props.switchingIid === row.iid && 'switch-pending',
                       props.switchedIid === row.iid && 'switch-flash',
                       state.isDragging && 'opacity-40',
-                      state.dim && 'opacity-60',
                     )}
                     style={state.dropStyle}
                   >
@@ -750,11 +682,6 @@ export function AccountList(props: AccountListProps) {
                           {/* 后端没给登录态（诊断 / 导出路径）时不画胶囊：不猜结论，旧口径的结论在摘要行 */}
                           {row.login && <LoginPill state={row.login} />}
                         {badge?.text !== '当前登录' && <BadgeView badge={badge} />}
-                          {!row.enabled && (
-                            <span className="shrink-0 rounded-full bg-hover px-2 py-1 text-xs font-medium leading-none text-fg2 ring-1 ring-inset ring-line">
-                              已停用
-                            </span>
-                          )}
                         </div>
                         {row.note && (
                           <span className="mt-1 block truncate text-xs text-muted" title={row.note}>
@@ -771,7 +698,7 @@ export function AccountList(props: AccountListProps) {
                       /* 积分制平台：一行摘要 + CodeBuddy 落位 + 免费额度；没有值的段不画。 */
                       <div className="flex flex-col gap-1.5 border-t border-line pt-3">
                         {summaryItems.length > 0 && <SegmentedRow items={summaryItems} />}
-                        {/* CodeBuddy 侧 ID 是机器标识，不进界面；这里只回答两端有没有登录。 */}
+                        {/* CodeBuddy 侧 ID 是机器标识，不进界面；这里只回答 IDE 有没有登录。 */}
                         {codebuddy && (
                           <SegmentedRow
                             items={[
@@ -779,7 +706,6 @@ export function AccountList(props: AccountListProps) {
                                 CodeBuddy
                               </span>,
                               <CodebuddyEndView key="ide" name="IDE" end={codebuddy.ide} />,
-                              <CodebuddyEndView key="plugin" name="插件" end={codebuddy.plugin} />,
                             ]}
                           />
                         )}
@@ -841,21 +767,7 @@ export function AccountList(props: AccountListProps) {
               })}
             </ul>
           </section>
-        ),
-      )}
-      {/* 账号库里一条 ZCode 都没有时也保留这一组：「保存登录」「添加国内版 / 添加国际版」只在这个分组的工具条里，
-          删掉最后一条后入口不能跟着消失 */}
-      {zcodeMissing && (
-        <ZcodeSection
-          group={{
-            key: 'zcode',
-            label: 'ZCode',
-            rows: [],
-            presentation: presentationFor('zcode', 'zcode'),
-          }}
-          props={props}
-        />
-      )}
+      ))}
     </div>
   );
 }

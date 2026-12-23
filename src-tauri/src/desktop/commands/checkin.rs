@@ -6,8 +6,6 @@ use super::*;
 
 /// 「刷新积分」：刷余额，需要签到的平台顺带刷签到状态（否则平台侧已签的账号
 /// 会一直停在「待查询」）。真正的并发与失败兜底在 `Service::credits_batch`。
-/// 这批里的 ZCode 账号顺带刷新额度：等它刷完再返回，界面在命令返回后重取列表，
-/// 卡片上的额度与积分就是同一时刻的。
 /// `trigger` 由客户端声明（按钮点击缺省 `user`、总览页自动补刷传 `auto`），
 /// 未知值经 `normalize_trigger` 归一化为 `user`，任意字符串不透传进动作日志。
 pub async fn checkin_credits(
@@ -17,15 +15,7 @@ pub async fn checkin_credits(
 ) -> std::result::Result<Vec<(String, crate::types::CreditSnapshot)>, String> {
     let trigger = crate::app::checkin::normalize_trigger(trigger.as_deref());
     // 并发、失败兜底与逐条失败日志都在 Service::credits_batch 里，命令层只转接
-    let report = state.checkin.credits_batch(&iids, trigger).await;
-    crate::app::zcode::quota::refresh_alongside_credits(
-        state.db.clone(),
-        state.checkin.http().clone(),
-        &iids,
-        trigger,
-    )
-    .await;
-    Ok(report)
+    Ok(state.checkin.credits_batch(&iids, trigger).await)
 }
 
 /// 「签到 · 积分」：一个入口先刷余额，再对今天还没签的账号签到。
@@ -89,40 +79,6 @@ pub async fn daily_run_now(
     let round = service.run_round("user").await;
     crate::app::events::emit("checkin:round", &round);
     Ok(round)
-}
-
-/// ZCode 可领取的活动套餐。
-pub async fn zcode_claim_plans(
-    state: &AppState,
-    iid: String,
-) -> std::result::Result<Vec<crate::app::providers::zclaim::ClaimPlan>, String> {
-    let service = state.checkin.clone();
-    service.zcode_claimable(&iid).await.map_err(err_text)
-}
-
-/// 领取一个 ZCode 活动套餐。验证码参数由界面完成安全验证后传上来
-/// （阿里云验证码只能在浏览器里跑，后端不再自己开回调页）。
-pub async fn zcode_claim_run(
-    state: &AppState,
-    iid: String,
-    plan_id: String,
-    captcha_param: Option<String>,
-    captcha_region: Option<String>,
-    auto: bool,
-) -> std::result::Result<crate::app::providers::zclaim::ClaimOutcome, String> {
-    let db = state.db.clone();
-    let http = state.checkin.http().clone();
-    crate::app::zcode::claim::run_claim(
-        db,
-        http.as_ref(),
-        &iid,
-        &plan_id,
-        captcha_param.as_deref(),
-        captcha_region.as_deref(),
-        auto,
-    )
-    .await
-    .map_err(err_text)
 }
 
 /// 跨账号最近领取：日志页「最近领取」用。

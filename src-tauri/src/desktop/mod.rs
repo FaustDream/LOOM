@@ -21,14 +21,10 @@ pub struct AppState {
     pub checkin: Arc<crate::app::checkin::Service>,
     /// 猫猫旅行编排（WorkBuddy 国内版）
     pub activity: Arc<crate::app::activity::Service>,
-    /// 滴答清单：口令与任务写入（Dida365 国内版）
-    pub dida: Arc<crate::app::dida::Service>,
     /// 动漫/影视更新库：本地缓存 + 周/年/完结聚合
     pub catalog: Arc<crate::app::catalog::Service>,
     /// 会话索引。只读写 app.db，客户端库由扫描任务自己碰
     pub sessions: Arc<crate::app::sessions::Service>,
-    /// 技能与 MCP：只写配置文件，每次写前备份
-    pub hub: Arc<crate::app::hub::Hub>,
     /// 订单归集：独立 orders.db，不碰 app.db
     pub orders: Arc<crate::app::orders::store::OrderStore>,
     /// 订单抓取编排（同一平台同一时刻只跑一轮）
@@ -52,7 +48,7 @@ pub mod background;
 pub mod commands;
 pub mod web;
 
-/// 状态装配：日志、数据库、三个服务与 Hub。
+/// 状态装配：日志、数据库与各业务服务。
 /// `pub` 是给 bin 入口与集成测试用的——装配必须与生产同源。
 pub fn init_state(
     instance: Option<process::SingleInstance>,
@@ -114,7 +110,6 @@ pub fn init_state(
         Arc::new(crate::app::clock::SystemClock),
     ));
     let activity = Arc::new(crate::app::activity::Service::new(db.clone(), http.clone()));
-    let dida = Arc::new(crate::app::dida::Service::new(db.clone(), http.clone()));
     let catalog = Arc::new(crate::app::catalog::Service::new(db.clone(), http));
 
     let sessions = Arc::new(crate::app::sessions::Service::new(
@@ -130,10 +125,8 @@ pub fn init_state(
         db,
         checkin,
         activity,
-        dida,
         catalog,
         sessions,
-        hub: Arc::new(crate::app::hub::Hub::system()),
         orders,
         orders_fetch,
         _instance: instance,

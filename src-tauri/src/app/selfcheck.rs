@@ -41,12 +41,8 @@ pub struct SelfcheckReport {
     pub profiles: Vec<ProfileCheck>,
 }
 
-/// 三个国际端点：与 tools/intl-doctor.ps1 保持同一份清单。
-const PROBE_URLS: [&str; 3] = [
-    "https://www.workbuddy.ai/",
-    "https://openapi.qoder.sh/api/v2/quota/usage",
-    "https://qoder.com/",
-];
+/// 国际端点：与 tools/intl-doctor.ps1 保持同一份清单。
+const PROBE_URLS: [&str; 1] = ["https://www.workbuddy.ai/"];
 
 /// 端点探测：走应用自己的 HTTP 层（含系统代理与超时配置）。
 async fn probe_endpoints(http: &dyn Http) -> Vec<EndpointCheck> {
@@ -146,13 +142,15 @@ mod tests {
     #[tokio::test]
     async fn endpoint_5xx_is_down_but_401_is_reachable() {
         let http = MockHttp::new();
-        http.on(PROBE_URLS[0], 200, "{}");
-        http.on(PROBE_URLS[1], 401, r#"{"error":"auth"}"#);
-        http.on(PROBE_URLS[2], 502, "");
+        http.on(PROBE_URLS[0], 401, r#"{"error":"auth"}"#);
         let out = probe_endpoints(&http).await;
-        assert!(out[0].ok);
-        assert!(out[1].ok, "401 = 链路通、鉴权失败，不该报网络问题");
-        assert!(!out[2].ok);
-        assert_eq!(out[2].detail, "HTTP 502");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].ok, "401 = 链路通、鉴权失败，不该报网络问题");
+
+        let http = MockHttp::new();
+        http.on(PROBE_URLS[0], 502, "");
+        let out = probe_endpoints(&http).await;
+        assert!(!out[0].ok);
+        assert_eq!(out[0].detail, "HTTP 502");
     }
 }

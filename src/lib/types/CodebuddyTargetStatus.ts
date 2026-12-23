@@ -5,7 +5,7 @@
  */
 export type CodebuddyTargetStatus = { 
 /**
- * `software` / `idea`（与切换命令的 target 参数同值）
+ * `software`（与切换命令的 target 参数同值）
  */
 key: string, label: string, 
 /**

@@ -4,7 +4,6 @@
 //   1. 客户端登录（WorkBuddy 系）：启动客户端 → 登录 → 扫描入库；
 //   2. 浏览器登录（多数平台）：开官方登录页 → 授权后自动入库；
 //   3. 粘贴 Cookie（豆包）：一份 Cookie = 一个账号，多账号各自入库、互不覆盖；
-//   4. 登录窗口（ZCode）：先选国内版 / 国际版，再由后端开一个登录窗口 → 自动入库。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { queryCmd, runCmd } from '@/lib/cmd';
 import { listen } from '@/lib/events';
@@ -22,35 +21,13 @@ import type {
   AddOutcome,
   BrowserLoginStatus,
   LoginOutcome,
-  ZcodeLoginStart,
 } from '@/lib/types';
 import { webLoginUsable } from './columns';
-import {
-  ZcodeLoginProgress,
-  useCancelZcodeLogin,
-  type ZcodeLoginResult,
-} from './zcode/ZcodeLoginDialog';
 
-/**
- * 可添加的平台：**固定一份名单**，一家产品一个入口，顺序 = 下拉框顺序。
- *
- * ZCode 是一个入口、两种登录方式：选中后先选「国内版 / 国际版」（`zcode` 态）。
- * `zcode_zai` / `zcode_zai_cn` 是早期按授权域拆出来的历史平台键，只在「已存在的账号」
- * 上保留（重新授权走详情页），不出现在添加列表里。
- */
-const ZCODE_KEY = 'zcode';
-
-/** ZCode 的两种登录方式；`provider` 是后端 `zcode_login_start` 认的登录族。 */
-const ZCODE_LOGINS: { provider: 'bigmodel' | 'zai'; label: string; detail: string }[] = [
-  { provider: 'bigmodel', label: '国内版', detail: 'BigModel（智谱开放平台）' },
-  { provider: 'zai', label: '国际版', detail: 'z.ai（国际站）' },
-];
+// 可添加的平台：**固定一份名单**，一家产品一个入口，顺序 = 下拉框顺序。
 const PLATFORMS: { key: string; label: string }[] = [
   { key: 'workbuddy', label: 'WorkBuddy 国内版' },
   { key: 'workbuddy_intl', label: 'WorkBuddy 国际版' },
-  { key: 'qoder', label: 'Qoder CN' },
-  { key: 'qoder_intl', label: 'Qoder 国际版' },
-  { key: 'zcode', label: 'ZCode' },
   { key: 'doubao', label: '豆包' },
   { key: 'ima', label: 'ima' },
 ];
@@ -115,10 +92,6 @@ type Stage =
   | 'browser'
   | 'ima'
   | 'client-choice'
-  /** ZCode：先选登录方式（国内版 / 国际版） */
-  | 'zcode'
-  /** ZCode：登录窗口已打开，等结果 */
-  | 'zcode-login';
 
 // 弹窗视觉约束（refactoring-ui brief）：
 //   分级：平台下拉 = 上下文；登录链接 = 待办对象；「在浏览器打开」= 唯一主操作，
@@ -160,23 +133,12 @@ export function AddAccountDialog({
   const [browserStatus, setBrowserStatus] = useState<BrowserLoginStatus | null>(null);
   // 授权页是否被打开过：只用于失败归因，不参与渲染，所以用 ref（监听器读它不会有旧值）
   const openedRef = useRef(false);
-  // ZCode 登录窗口进行中：`zcode_login_start` 的返回；null = 没有进行中的登录
-  const [zcodeStart, setZcodeStart] = useState<ZcodeLoginStart | null>(null);
-  const zcodeStartRef = useRef<ZcodeLoginStart | null>(null);
-  zcodeStartRef.current = zcodeStart;
 
   // 打开弹窗、或换平台，就立刻要一条新的登录链接——用户不需要再点一次「登录」
   const loadLink = useCallback(async (web = false) => {
     const request = ++requestRef.current;
     setError('');
     setLoginUrl('');
-    setZcodeStart(null);
-    // ZCode 添加账号走登录窗口：先让用户选国内版 / 国际版，不自动开窗口。
-    // 详情页的「重新授权」仍是旧流程（按账号现有的登录族发起），不进这一态。
-    if (!reauthTarget && platform === ZCODE_KEY) {
-      setStage('zcode');
-      return;
-    }
     if ((platform === 'workbuddy' || platform === 'workbuddy_intl') && !web) {
       setStage('client-choice');
       return;
@@ -221,29 +183,6 @@ export function AddAccountDialog({
     }
   }, [platform, reauthTarget]);
 
-  /** ZCode：按选定的登录方式让后端开登录窗口，随后等结果事件。 */
-  const startZcodeLogin = async (provider: 'bigmodel' | 'zai') => {
-    setError('');
-    const start = await runCmd('zcode_login_start', { provider });
-    if (start === undefined) return;
-    setZcodeStart(start);
-    setStage('zcode-login');
-  };
-
-  const onZcodeLoginDone = (result: ZcodeLoginResult) => {
-    setZcodeStart(null);
-    if (result.kind === 'added' || result.kind === 'duplicate') {
-      onScanned();
-      onClose();
-      return;
-    }
-    // 失败 / 超时 / 取消：回到选登录方式，换个方式或再试一次都行
-    if (result.kind === 'failed') setError(result.message);
-    else setError('');
-    setStage('zcode');
-  };
-  const [cancellingZcode, cancelZcode] = useCancelZcodeLogin(onZcodeLoginDone);
-
   useEffect(() => {
     if (!open) return;
     setScanning(false);
@@ -253,14 +192,6 @@ export function AddAccountDialog({
       requestRef.current += 1;
     };
   }, [open, loadLink]);
-
-  // 弹窗关了（切页、Esc、点遮罩）而 ZCode 登录窗口还开着：把流程取消掉，
-  // 否则那个带着登录页的窗口会一直留着，结果也没人接
-  useEffect(() => {
-    if (open || !zcodeStartRef.current) return;
-    setZcodeStart(null);
-    void runCmd('zcode_login_cancel').catch(() => {});
-  }, [open]);
 
   /** 兜底：借客户端登录（关客户端 → 备份登录态 → 重新打开停在登录页）。 */
   const startViaClient = async () => {
@@ -468,15 +399,9 @@ export function AddAccountDialog({
     <Dialog
       open={open}
       title={reauthTarget ? `重新授权 · ${reauthTarget.name}` : `添加账号 · ${picked.label}`}
-      onClose={stage === 'zcode-login' ? () => void cancelZcode() : onClose}
+      onClose={onClose}
       footer={
-        stage === 'zcode' ? (
-          <Button variant="ghost" onClick={onClose}>取消</Button>
-        ) : stage === 'zcode-login' ? (
-          <Button variant="ghost" onClick={() => void cancelZcode()} loading={cancellingZcode}>
-            取消登录
-          </Button>
-        ) : stage === 'client-choice' ? (
+        stage === 'client-choice' ? (
           <Button variant="ghost" onClick={onClose}>关闭</Button>
         ) : stage === 'ima' ? (
           <>
@@ -553,7 +478,7 @@ export function AddAccountDialog({
           <Picker
             label="平台"
             value={platform}
-            disabled={!!reauthTarget || stage === 'working' || stage === 'zcode-login' || scanning}
+            disabled={!!reauthTarget || stage === 'working' || scanning}
             onValueChange={setPlatform}
             className="max-w-none"
             options={PLATFORMS.map((item) => {
@@ -565,37 +490,6 @@ export function AddAccountDialog({
             })}
           />
         </label>
-
-        {stage === 'zcode' && (
-          <div className="flex flex-col gap-3">
-            <p className="text-xs leading-5 text-muted">
-              在弹出的窗口里自行登录，登录完成后自动存入账号库，不影响当前正在使用的登录。
-            </p>
-            {error && (
-              <p className="whitespace-pre-wrap rounded-md border border-line border-l-[3px] border-l-bad bg-card px-3 py-2 text-sm text-fg2">
-                {error}
-              </p>
-            )}
-            <div className="grid gap-3 sm:grid-cols-2">
-              {ZCODE_LOGINS.map((login) => (
-                <button
-                  key={login.provider}
-                  type="button"
-                  className="flex cursor-pointer flex-col items-start gap-1 rounded-xl border border-line/70 bg-bg/60 p-4 text-left transition-colors duration-[var(--dur-2)] hover:border-line-strong hover:bg-hover"
-                  onClick={() => void startZcodeLogin(login.provider)}
-                >
-                  <span className="text-md font-semibold text-fg">{login.label}</span>
-                  <span className="text-xs text-muted">{login.detail}</span>
-                </button>
-              ))}
-            </div>
-            <p className="text-xs leading-5 text-muted">
-              国际版登录窗口默认直连；国内网络打不开时，到 ZCode 分组的「设置」里开启「授权登录走代理」。
-            </p>
-          </div>
-        )}
-
-        {stage === 'zcode-login' && <ZcodeLoginProgress start={zcodeStart} onDone={onZcodeLoginDone} />}
 
         {stage === 'client-choice' && (
           <div className="flex flex-col gap-3">

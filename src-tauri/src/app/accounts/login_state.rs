@@ -221,7 +221,6 @@ mod tests {
     fn login_text_uses_the_shape_noun() {
         let cases = [
             (CredentialKind::ProfilePack, "登录档案"),
-            (CredentialKind::ClientToken, "客户端令牌"),
             (CredentialKind::DeviceBound, "登录态"),
             (CredentialKind::PastedCookie, "Cookie"),
             (CredentialKind::RefreshCookie, "登录令牌"),
@@ -247,14 +246,14 @@ mod tests {
 
     #[test]
     fn credential_failure_outranks_a_future_expiry() {
-        let s = shape(CredentialKind::ClientToken, false, true);
+        let s = shape(CredentialKind::DeviceBound, false, true);
         let got = compute(&s, true, Some(NOW + 30 * DAY), Some("auth_expired"), false, false, NOW);
         assert_eq!(got.kind, LoginStateKind::Failed);
     }
 
     #[test]
     fn transient_failure_does_not_condemn_the_credential() {
-        let s = shape(CredentialKind::ClientToken, false, true);
+        let s = shape(CredentialKind::DeviceBound, false, true);
         for kind in ["io", "rate_limited"] {
             let got = compute(&s, true, Some(NOW + 30 * DAY), Some(kind), false, false, NOW);
             assert_eq!(got.kind, LoginStateKind::Saved, "{kind} 与凭据无关");
@@ -284,11 +283,11 @@ mod tests {
     }
 
     #[test]
-    fn zcode_without_exp_says_unknown_not_missing() {
-        let s = shape(CredentialKind::ClientToken, true, false);
+    fn credential_without_exp_says_unknown_not_missing() {
+        let s = shape(CredentialKind::ProfilePack, true, false);
         let got = compute(&s, true, None, None, false, true, NOW);
         assert_eq!(got.kind, LoginStateKind::UnknownExpiry);
-        assert!(got.switchable, "ZCode 可切换");
+        assert!(got.switchable, "可切换");
         assert!(got.label.contains("可切换"));
     }
 

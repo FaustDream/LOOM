@@ -140,7 +140,7 @@ fn contract_07_iid_is_shared_primary_key() {
     let account = sample_account("qoder:abc", true);
     // 四处共用同一个主键：账号库 / 台账 / 签到记录 / UI 行 key
     assert_eq!(account.iid, "qoder:abc");
-    assert_eq!(Account::iid_of(PlatformKey::QoderCn, "abc"), "qodercn:abc");
+    assert_eq!(Account::iid_of(PlatformKey::WorkBuddy, "abc"), "workbuddy:abc");
 }
 
 // ---------------------------------------------------------------- 契约 8a
@@ -310,95 +310,6 @@ fn contract_12_second_instance_exits() {
     );
 }
 
-// ---------------------------------------------------------------- 契约 13
-#[test]
-fn contract_13_platform_paths_table() {
-    let paths = TestPaths::new();
-    let hub = test_hub(&paths);
-    // 国内版带 -cn；WorkBuddy 是例外（国内 .workbuddy / 国际 .workbuddy-ai）
-    assert!(hub
-        .target_dir(TargetKey::QoderCn)
-        .to_string_lossy()
-        .contains(".qoder-cn"));
-    assert!(hub
-        .target_dir(TargetKey::WorkBuddy)
-        .to_string_lossy()
-        .contains(".workbuddy"));
-    assert!(hub
-        .target_dir(TargetKey::WorkBuddyIntl)
-        .to_string_lossy()
-        .contains(".workbuddy-ai"));
-    // 七/八个目标一个都不能少：漏一个就是「部署到不存在的地方」
-    for key in [
-        TargetKey::QoderCn,
-        TargetKey::Qoder,
-        TargetKey::TraeCn,
-        TargetKey::Trae,
-        TargetKey::WorkBuddy,
-        TargetKey::WorkBuddyIntl,
-        TargetKey::CodeBuddy,
-        TargetKey::ZCode,
-    ] {
-        assert!(
-            !hub.target_dir(key).as_os_str().is_empty(),
-            "{key:?} 没有技能目录"
-        );
-    }
-}
-
-// ---------------------------------------------------------------- 契约 14
-#[test]
-fn contract_14_mcp_format_roundtrip() {
-    let paths = TestPaths::new();
-    let hub = test_hub(&paths);
-    let entry = McpEntry {
-        name: "github".into(),
-        disabled: true,
-        command: Some("npx".into()),
-        ..Default::default()
-    };
-    for key in [TargetKey::Trae, TargetKey::ZCode, TargetKey::CodeBuddy] {
-        let raw = hub.to_platform(&entry, key);
-        let back = hub.from_platform(&raw, key).unwrap();
-        assert_eq!(
-            back.disabled, entry.disabled,
-            "{key:?} 往返后停用状态应一致"
-        );
-        assert_eq!(back.name, entry.name);
-    }
-}
-
-// ---------------------------------------------------------------- 契约 16
-#[test]
-fn contract_16_conflict_not_silently_overwritten() {
-    let paths = TestPaths::new();
-    let hub = test_hub(&paths);
-    // 平台上已有一条「不是本工具写的」同名条目
-    let appdata = paths.join("appdata");
-    let file = appdata.join("Trae").join("User").join("mcp.json");
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    let original = r#"{"mcpServers":{"github":{"command":"uvx","args":["gh"]}}}"#;
-    std::fs::write(&file, original).unwrap();
-
-    let err = hub.check_conflict("github", TargetKey::Trae).unwrap_err();
-    assert_eq!(err.to_string(), conflict_error("github").to_string());
-    assert_eq!(
-        std::fs::read_to_string(&file).unwrap(),
-        original,
-        "冲突时原文件不能被动过"
-    );
-}
-
-/// 契约用的 Hub：路径全在临时目录里，绝不碰真实客户端配置。
-fn test_hub(paths: &TestPaths) -> ai_manager::app::hub::Hub {
-    ai_manager::app::hub::Hub::at(
-        paths.join("home"),
-        paths.join("appdata"),
-        paths.join("localdata"),
-        paths.join("data"),
-    )
-}
-
 // ---------------------------------------------------------------- 契约 17
 #[test]
 fn contract_17_no_token_in_serialized_account() {
@@ -496,7 +407,7 @@ fn contract_19_no_stdout_writes() {
     //     终端里的启动提示只能走 stdout。
     // 业务与界面代码（`app/`、`desktop/`）一律不得写 stdout——日志统一走 log 模块，
     // 壳层写 stdout 会让无控制台运行时的输出凭空消失。
-    let hits = grep_source_except(&["println!", "print!", "dbg!"], &["ai-manager.rs"]);
+    let hits = grep_source_except(&["println!", "print!", "dbg!"], &["ai-manager.rs", "checkin-server.rs"]);
     assert!(
         hits.is_empty(),
         "源码中不得出现 stdout 写入（控制台 bin 入口除外）：{hits:?}"
@@ -515,11 +426,8 @@ fn contract_20_external_command_sets_no_window_flag() {
     for key in [
         PlatformKey::TraeCn,
         PlatformKey::Trae,
-        PlatformKey::QoderCn,
-        PlatformKey::QoderIntl,
         PlatformKey::WorkBuddy,
         PlatformKey::WorkBuddyIntl,
-        PlatformKey::ZCode,
     ] {
         let _ = api.client_running(key);
     }

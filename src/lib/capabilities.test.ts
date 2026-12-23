@@ -11,8 +11,8 @@ function matrix(): CapabilityMatrix {
     ],
     platforms: [
       {
-        key: 'zcode',
-        label: 'ZCode',
+        key: 'trae',
+        label: 'Trae',
         cells: [
           { state: 'full', note: '' },
           { state: 'full', note: '' },
@@ -42,10 +42,10 @@ describe('平台能力判据', () => {
   it('none 的格子不给按钮，full / partial 才可用', () => {
     const data = matrix();
     expect(resolveCapability(data, 'doubao', 'login')).toBe(false);
-    expect(resolveCapability(data, 'zcode', 'claim')).toBe(true);
+    expect(resolveCapability(data, 'trae', 'claim')).toBe(true);
   });
 
   it('能力列查不到时按不支持处理，不给一个注定失败的动作', () => {
-    expect(resolveCapability(matrix(), 'zcode', 'not_a_capability')).toBe(false);
+    expect(resolveCapability(matrix(), 'trae', 'not_a_capability')).toBe(false);
   });
 });

@@ -17,8 +17,6 @@ pub const CHECKIN: &str = "checkin";
 pub const SWITCH: &str = "switch";
 /// 切换 CodeBuddy IDE 的登录态（只有 WorkBuddy 国内版账号能写）
 pub const SWITCH_IDE: &str = "switch_ide";
-/// 切换 IntelliJ IDEA 里 CodeBuddy 插件的登录态（同上）
-pub const SWITCH_IDEA: &str = "switch_idea";
 pub const TRAVEL: &str = "travel";
 
 /// 一列：一个可配置的功能。
@@ -38,17 +36,12 @@ const FEATURES: &[FeatureDef] = &[
     FeatureDef {
         key: SWITCH,
         label: "切换账号",
-        hint: "把已保存的凭据写回客户端登录态；CodeBuddy 系按 IDE / IDEA 插件分开计",
+        hint: "把已保存的凭据写回客户端登录态；CodeBuddy 系按 IDE 单独计",
     },
     FeatureDef {
         key: SWITCH_IDE,
         label: "切换 IDE",
         hint: "把账号的登录态写进 CodeBuddy IDE；只对 WorkBuddy 国内版账号有效",
-    },
-    FeatureDef {
-        key: SWITCH_IDEA,
-        label: "切换插件",
-        hint: "把账号的登录态写进 IntelliJ IDEA 里的 CodeBuddy 插件；同上",
     },
     FeatureDef {
         key: TRAVEL,
@@ -204,13 +197,10 @@ mod tests {
     fn defaults_follow_the_capability_table() {
         let empty = config::FeatureOverrides::new();
         assert!(resolve(&empty, "workbuddy", SWITCH));
-        assert!(resolve(&empty, "zcode", SWITCH));
         // 平台做不到的，默认必须是关——默认开等于给用户一个必然失败的按钮
-        assert!(!resolve(&empty, "qoder", SWITCH));
         assert!(!resolve(&empty, "doubao", CHECKIN));
         assert!(resolve(&empty, "ima", CHECKIN));
         assert!(!resolve(&empty, "ima", SWITCH));
-        assert!(!resolve(&empty, "zcode", SWITCH_IDE));
         assert!(!resolve(&empty, "workbuddy_intl", TRAVEL));
     }
 
@@ -224,8 +214,8 @@ mod tests {
     #[test]
     fn override_cannot_open_what_the_platform_lacks() {
         // 配置里写了 true 也不能把能力表里「不支持」的格子点亮
-        let o = overrides("qoder", SWITCH, true);
-        assert!(!resolve(&o, "qoder", SWITCH));
+        let o = overrides("doubao", SWITCH, true);
+        assert!(!resolve(&o, "doubao", SWITCH));
     }
 
     #[test]
@@ -244,8 +234,8 @@ mod tests {
             .collect();
         assert_eq!(
             enabled,
-            vec!["workbuddy", "workbuddy_intl", "zcode"],
-            "切换账号只对 WorkBuddy（含 CodeBuddy 系）与 ZCode 开放"
+            vec!["workbuddy", "workbuddy_intl"],
+            "切换账号只对 WorkBuddy（含 CodeBuddy 系）开放"
         );
     }
 
@@ -267,17 +257,17 @@ mod tests {
             .collect();
         assert_eq!(
             enabled,
-            vec!["workbuddy", "workbuddy_intl", "zcode"],
+            vec!["workbuddy", "workbuddy_intl"],
             "切换入口必须在这些软件上默认可见"
         );
     }
 
-    /// 「切换 IDE / 切换插件」两列保留，但只对 WorkBuddy 国内版这一行开放——
+    /// 「切换 IDE」列只对 WorkBuddy 国内版这一行开放——
     /// 入口已经嵌进它的账号详情，别的软件必须显示「平台不支持」。
     #[test]
     fn codebuddy_client_switches_only_open_on_the_workbuddy_row() {
         let m = matrix();
-        for feature in [SWITCH_IDE, SWITCH_IDEA] {
+        for feature in [SWITCH_IDE] {
             let index = m
                 .features
                 .iter()
@@ -331,7 +321,7 @@ mod tests {
     fn iid_maps_workbuddy_editions_apart() {
         assert_eq!(platform_of_iid("workbuddy:u1@intl"), "workbuddy_intl");
         assert_eq!(platform_of_iid("workbuddy:u1"), "workbuddy");
-        assert_eq!(platform_of_iid("zcode:abc"), "zcode");
+        assert_eq!(platform_of_iid("trae:abc"), "trae");
         assert_eq!(platform_of_iid(""), "");
     }
 }

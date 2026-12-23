@@ -15,11 +15,8 @@ pub fn key_name(key: PlatformKey) -> &'static str {
     match key {
         PlatformKey::TraeCn => "trae_cn",
         PlatformKey::Trae => "trae",
-        PlatformKey::QoderCn => "qoder",
-        PlatformKey::QoderIntl => "qoder_intl",
         PlatformKey::WorkBuddy => "workbuddy",
         PlatformKey::WorkBuddyIntl => "workbuddy_intl",
-        PlatformKey::ZCode => "zcode",
     }
 }
 
@@ -96,11 +93,8 @@ mod tests {
         for key in [
             PlatformKey::TraeCn,
             PlatformKey::Trae,
-            PlatformKey::QoderCn,
-            PlatformKey::QoderIntl,
             PlatformKey::WorkBuddy,
             PlatformKey::WorkBuddyIntl,
-            PlatformKey::ZCode,
         ] {
             assert!(!names_of(key).is_empty(), "{:?} 没有进程名", key);
         }

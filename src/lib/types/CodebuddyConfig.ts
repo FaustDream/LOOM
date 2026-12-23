@@ -4,8 +4,4 @@ export type CodebuddyConfig = {
 /**
  * CodeBuddy IDE 数据目录（缺省 `%APPDATA%\CodeBuddy CN`）；留空用缺省
  */
-ide_dir: string, 
-/**
- * JetBrains 配置目录（缺省 `%APPDATA%\JetBrains`，插件与 secret-storage.xml 所在）；留空用缺省
- */
-idea_dir: string, };
+ide_dir: string, };

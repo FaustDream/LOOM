@@ -1,7 +1,7 @@
 // 账号中心：按平台分组的账号卡片。
 //
-// 本页只做账号核心动作：签到、切换账号、积分/用量、领取、IDE/插件切换。
-// 用量作为卡内辅助信息保留；账号配置与技能/MCP 已拆成独立一级入口，不再在这里开子标签。
+// 本页只做账号核心动作：签到、切换账号、积分/用量、领取、IDE 切换。
+// 用量作为卡内辅助信息保留；账号配置已拆成独立一级入口，不再在这里开子标签。
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { confirmAction } from '@/components/ui/confirm';
 import { usePlatformCapabilities } from '@/lib/capabilities';
@@ -13,7 +13,6 @@ import { toast } from '@/components/ui/toast';
 import {
   FEATURE_SWITCH,
   FEATURE_SWITCH_IDE,
-  FEATURE_SWITCH_IDEA,
   featurePlatform,
   usePlatformFeatures,
 } from '@/lib/features';
@@ -114,7 +113,7 @@ export default function AccountCenterPage() {
   const creditsLooked = useRef(false);
   useEffect(() => {
     if (creditsLooked.current || rows.length === 0) return;
-    const iids = rows.filter((r) => r.has_secret && r.enabled).map((r) => r.iid);
+    const iids = rows.filter((r) => r.has_secret).map((r) => r.iid);
     if (iids.length === 0) {
       creditsLooked.current = true;
       return;
@@ -136,9 +135,7 @@ export default function AccountCenterPage() {
 
   // 慢操作的按钮加载态：签到 · 积分 / 切换 / 恢复要等几秒，不给 busy 态看起来就像没点上
   const { busy, run: runBusy } = useBusy();
-  // ZCode 账号库自己的动作在途时回传的忙碌键：它改写客户端登录态，整页的锁要一起落下
-  const [zcodeBusy, setZcodeBusy] = useState<string | null>(null);
-  const lock = busy ?? zcodeBusy;
+  const lock = busy;
   // 正在切换的那一行（busy 的 key 形如 switch:<iid>）：光环呼吸，成功后再留一段收尾高光
   const switchingIid = busy?.startsWith('switch:') ? busy.slice('switch:'.length) : null;
   useEffect(() => {
@@ -192,7 +189,7 @@ export default function AccountCenterPage() {
   // 「签到」：只提交签到，不查余额。后端按本地当日标记去重，已签的不会重复提交。
   const runCheckin = () =>
     runBusy('checkin', async () => {
-      const iids = rows.filter((r) => r.has_secret && r.enabled).map((r) => r.iid);
+      const iids = rows.filter((r) => r.has_secret).map((r) => r.iid);
       if (iids.length === 0) {
         toast('没有可签到的账号（先添加账号）');
         return;
@@ -264,17 +261,6 @@ export default function AccountCenterPage() {
     });
   };
 
-  const toggleEnabled = (row: AccountView) =>
-    runBusy(`enabled:${row.iid}`, async () => {
-      const changed = await runCmd('account_set_enabled', {
-        iid: row.iid,
-        enabled: !row.enabled,
-      });
-      if (changed === undefined) return;
-      toast(`已${row.enabled ? '停用' : '启用'}「${row.name}」`);
-      qc.invalidateQueries({ queryKey: ['accounts'] });
-    });
-
   const removeAccount = async (row: AccountView) => {
     // 不可逆动作（同页的会话归档 / 彻底删除都有确认）
     if (
@@ -295,19 +281,12 @@ export default function AccountCenterPage() {
     features.on(featurePlatform(row.platform, row.iid), FEATURE_SWITCH);
   const canSwitchIde = (row: AccountView) =>
     features.on(featurePlatform(row.platform, row.iid), FEATURE_SWITCH_IDE);
-  const canSwitchIdea = (row: AccountView) =>
-    features.on(featurePlatform(row.platform, row.iid), FEATURE_SWITCH_IDEA);
 
   // ---- 平台行操作：单账号命令共用一条逐号队列 ----
 
   const startGroupFlow = (rows: AccountView[]) => {
-    const targets = rows.filter((row) => row.enabled);
-    if (targets.length === 0) {
-      toast('这一组没有可操作的启用账号');
-      return;
-    }
     flowDone.current = false;
-    setGroupFlow({ rows: targets });
+    setGroupFlow({ rows });
   };
 
   const advanceFlow = () => {
@@ -330,13 +309,6 @@ export default function AccountCenterPage() {
     setGroupFlow(null);
   };
 
-  // ZCode 账号库自己改了库（保存登录 / 添加 / 切换 / 删除）：账号列表由它那边失效，
-  // 这里补上「当前登录」「可切换」两份——它们不随账号列表一起重取
-  const zcodeAccountsChanged = () => {
-    void qc.invalidateQueries({ queryKey: ['current'] });
-    void qc.invalidateQueries({ queryKey: ['switchable'] });
-  };
-
   // 参与 / 退出自动签到：只改这一个账号的 checkin 开关，别的任务开关原样保留。
   const toggleCheckin = (row: AccountView) =>
     runBusy(`checkin-flag:${row.iid}`, async () => {
@@ -352,11 +324,10 @@ export default function AccountCenterPage() {
       toast(!current ? `「${row.name}」已参与自动签到` : `「${row.name}」已退出自动签到`);
     });
 
-  // 三端同号、分开切换：这两个动作只动 CodeBuddy IDE / 插件的登录，
-  // 用这个账号的 WorkBuddy 档案写入（卡片的「切换登录」只切 WorkBuddy 本体）。
-  const switchCodebuddy = (row: AccountView, target: 'software' | 'idea') =>
+  // CodeBuddy IDE 单独切换：用这个账号的 WorkBuddy 档案写入（卡片的「切换登录」只切 WorkBuddy 本体）。
+  const switchCodebuddy = (row: AccountView, target: 'software') =>
     runBusy(`switch-${target}:${row.iid}`, async () => {
-      const label = target === 'software' ? 'CodeBuddy IDE' : 'CodeBuddy 插件';
+      const label = 'CodeBuddy IDE';
       const ok = await confirmAction({
         title: `切换 ${label} 登录`,
         message:
@@ -371,8 +342,6 @@ export default function AccountCenterPage() {
       qc.invalidateQueries({ queryKey: ['codebuddy-targets'] });
     });
 
-  // 列表的入参只拼一次：账号库一条都没有时，页面在「还没有账号」下面仍要渲染 ZCode 账号库的空分组，
-  // 它的「添加账号 / 保存登录」只在那里的工具条里
   const listProps: AccountListProps = {
     rows,
     selected,
@@ -384,12 +353,10 @@ export default function AccountCenterPage() {
     capability: capabilities.available,
     canSwitch: canSwitchAccount,
     canSwitchIde,
-    canSwitchIdea,
     effective: effective.data,
     featureGates: gates.data,
     queryErrors,
     busyKey: lock,
-    onBusyChange: setZcodeBusy,
     switchingIid,
     switchedIid,
     dragging,
@@ -403,15 +370,12 @@ export default function AccountCenterPage() {
     handlers: {
       onSwitch: setSwitchTarget,
       onSwitchIde: (row) => void switchCodebuddy(row, 'software'),
-      onSwitchIdea: (row) => void switchCodebuddy(row, 'idea'),
-      onToggleEnabled: (row) => void toggleEnabled(row),
       onDelete: (row) => void removeAccount(row),
       onToggleCheckin: (row) => void toggleCheckin(row),
       onGroupQuota: (group) => void groupRefreshQuota(group),
       // 重新授权只针对点中的这个账号，复用同一条单账号弹窗队列
       onReauth: (row) => startGroupFlow([row]),
     },
-    onAccountsChanged: zcodeAccountsChanged,
     loading: accounts.isLoading,
   };
   const theme = useThemeChoice();

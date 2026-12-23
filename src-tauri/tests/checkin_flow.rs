@@ -189,23 +189,6 @@ async fn status_records_balance_and_next_at() {
     assert_eq!(rows[0].balance, Some(60.0), "重启后列表仍要显示上次余额");
 }
 
-/// 停用账号不参与自动批次：后端必须再守一次，不能只靠界面过滤。
-#[tokio::test]
-async fn disabled_account_is_skipped_by_automatic_batch() {
-    let paths = TestPaths::new();
-    let db = Arc::new(Db::open_at(&paths.join("app.db")).unwrap());
-    let iid = seed_trae_account(&db);
-    repo::set_enabled(&db, &iid, false).unwrap();
-
-    let http = mock_http(200, r#"{"code":0}"#);
-    let clock = Arc::new(clock_at("2026-10-30T10:00:00+08:00"));
-    let service = Service::new(db.clone(), http.clone(), clock);
-
-    let round = service.batch(std::slice::from_ref(&iid), "user").await;
-    assert_eq!(round.scanned, 0, "停用账号不该进入批次");
-    assert_eq!(http.call_count(CLAIM_URL), 0, "停用账号连接口都不该打");
-}
-
 /// 账号之间的间隔与并发上限从 kv 读取；默认值必须保持旧行为。
 #[tokio::test]
 async fn batch_limits_default_to_legacy_behavior() {
@@ -622,67 +605,6 @@ async fn manual_and_automatic_travel_share_time_identity_without_record_id() {
     assert_eq!(rows.len(), 1);
     assert!(rows[0].event_key.starts_with("travel:depart:"));
     assert_eq!(rows[0].amount, None);
-}
-
-const ZCODE_LIMIT_URL: &str = "https://open.bigmodel.cn/api/monitor/usage/quota/limit";
-const ZCODE_SUBSCRIPTION_URL: &str = "https://open.bigmodel.cn/api/biz/subscription/list";
-const QUOTA_20: &str = r#"{"code":200,"data":{"limits":[{"type":"TOKENS_LIMIT","unit":3,"number":1,"usage":100,"currentValue":20}]}}"#;
-const QUOTA_80: &str = r#"{"code":200,"data":{"limits":[{"type":"TOKENS_LIMIT","unit":3,"number":1,"usage":100,"currentValue":80}]}}"#;
-
-fn seed_zcode_account(db: &Db) -> String {
-    let iid = "zcode:u1".to_string();
-    let identity = AccountIdentity {
-        iid: iid.clone(),
-        platform: "zcode".into(),
-        platform_label: "ZCode".into(),
-        account_id: "u1".into(),
-        name: "测试账号".into(),
-        expires_at: None,
-        source: "credentials.json".into(),
-        requires_checkin: false,
-        has_secret: true,
-    };
-    repo::upsert_identity(db, &identity, 0).unwrap();
-    // config.provider 里的明文 apiKey 是 candidate_tokens 唯一不走 DPAPI 的通道
-    let secret = br#"{"token":"","meta":{"config":{"provider":{"p1":{"name":"coding-plan","options":{"apiKey":"plain-test-api-key-0123456789"}}}}}}"#;
-    repo::set_secret(db, &iid, secret, None).unwrap();
-    iid
-}
-
-/// 免签到平台走 status() 时，新额度也必须落库：列表数值只认 credit_view，
-/// 缓存停在旧百分比就等于这次刷新白做了。
-#[tokio::test]
-async fn status_refreshes_quota_cache_for_quota_only_platform() {
-    let paths = TestPaths::new();
-    let db = Arc::new(Db::open_at(&paths.join("app.db")).unwrap());
-    let iid = seed_zcode_account(&db);
-    let http = Arc::new(MockHttp::new());
-    http.on_sequence(ZCODE_LIMIT_URL, vec![(200, QUOTA_20), (200, QUOTA_80)]);
-    http.on(ZCODE_SUBSCRIPTION_URL, 200, r#"{"code":200,"data":[]}"#);
-    let clock = Arc::new(clock_at("2026-10-30T10:00:00+08:00"));
-    let service = Service::new(db.clone(), http.clone(), clock.clone());
-    let store = ai_manager::app::checkin::SqliteCheckin::new(&db);
-
-    let snap = service.credits(&iid).await.unwrap();
-    assert!(snap.quota.is_some(), "额度型账号应拿到 quota");
-    assert_eq!(
-        store.view_of(&iid).unwrap().quota.values().next(),
-        Some(&20.0)
-    );
-
-    // 平台侧额度已变成 80%，这一发不能把新值丢掉
-    service.status(&iid).await.unwrap();
-    assert_eq!(
-        store.view_of(&iid).unwrap().quota.values().next(),
-        Some(&80.0),
-        "status 也必须把新额度写进 credit_view 缓存"
-    );
-
-    // 契约 21：列表数值从库里读，不从返回值里攒
-    let mut rows = repo::list(&db).unwrap();
-    ai_manager::app::checkin::store::hydrate(&db, &mut rows, clock.as_ref());
-    assert_eq!(rows[0].quota.values().next(), Some(&80.0));
-    assert_eq!(http.call_count(ZCODE_LIMIT_URL), 2, "不能为刷新多打接口");
 }
 
 /// 「成功但没拿到数值」和「查询失败」必须能区分，界面只认 error 字段。

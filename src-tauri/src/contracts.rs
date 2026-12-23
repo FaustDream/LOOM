@@ -7,35 +7,7 @@ use crate::app::clock::Clock;
 use crate::app::error::Result;
 use crate::types::{PlatformKey, SessionRow};
 use chrono::{DateTime, Local};
-use std::path::{Path, PathBuf};
-
-/// 目标平台（技能与 MCP 的落点）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum TargetKey {
-    QoderCn,
-    Qoder,
-    TraeCn,
-    Trae,
-    WorkBuddy,
-    WorkBuddyIntl,
-    CodeBuddy,
-    ZCode,
-    /// 豆包：只有技能可分发（MCP 在应用内管理，没有本地配置文件）
-    Doubao,
-}
-
-/// 统一 MCP 条目（内部一律用 disabled 表示停用）。
-#[derive(Debug, Clone, Default)]
-pub struct McpEntry {
-    pub name: String,
-    pub disabled: bool,
-    pub command: Option<String>,
-    pub args: Option<Vec<String>>,
-    pub env: Option<Vec<(String, String)>>,
-    /// 工作目录。本地脚本型 MCP 常靠它解析相对路径，丢掉会导致部署后连不上。
-    pub cwd: Option<String>,
-    pub timeout_ms: Option<u64>,
-}
+use std::path::Path;
 
 /// 签到与积分（P3 实现）。契约 1–6、21、22。
 pub trait CheckinStore {
@@ -62,7 +34,7 @@ pub trait CheckinStore {
 /// 积分台账（P3 实现）。契约 5。
 pub trait Ledger {
     /// live_credit=true 的平台从不写台账。
-    /// `validity_days` 只在 Qoder 这类 live_credit=false 的平台有值。
+    /// `validity_days` 只在 live_credit=false 的平台有值。
     fn add_if_needed(
         &self,
         live_credit: bool,
@@ -99,20 +71,6 @@ pub trait SessionStore {
     ) -> Result<crate::types::Page<SessionRow>>;
     /// 契约 10：只改 user_id 引用，正文文件数量与内容都不变。
     fn restore_account(&self, edition: &str, uid: &str) -> Result<RestoreReport>;
-}
-
-/// 技能与 MCP（P5 实现）。契约 13–16。
-pub trait HubStore {
-    /// 契约 13：平台路径常量表。
-    fn target_dir(&self, key: TargetKey) -> PathBuf;
-    /// 契约 14：统一格式 ↔ 平台格式。
-    fn to_platform(&self, entry: &McpEntry, key: TargetKey) -> serde_json::Value;
-    // wrong_self_convention：from_* 指的是「从平台格式转回来」，Hub 持有路径
-    // 上下文所以带 &self，不是 FromStr 那一族
-    #[allow(clippy::wrong_self_convention)]
-    fn from_platform(&self, raw: &serde_json::Value, key: TargetKey) -> Result<McpEntry>;
-    /// 契约 16：同名但非本工具写入 → 报冲突，不覆盖。
-    fn check_conflict(&self, name: &str, key: TargetKey) -> Result<()>;
 }
 
 /// 客户端数据库访问（P2/P4 实现）。契约 9。

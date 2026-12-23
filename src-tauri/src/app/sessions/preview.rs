@@ -3,7 +3,7 @@
 //! 三种来源（`docs/phase-4-sessions.md` §3）：
 //!   - WorkBuddy：`projects/<slug>/<sid>.jsonl`，一行一个事件，只认 `type=message`
 //!   - CodeBuddy：`<history>/<工作区>/<id>/messages/*.json`，一条消息一个文件
-//!   - Qoder / ZCode：SQLite 里的消息行
+
 //!
 //! **只取头尾**：一条会话可能几十 MB，全读进内存会把界面拖住。按「消息条数」截断
 //! 而不是按字节——单条工具结果动辄几十 KB，按字节切经常只切到两三条。
@@ -11,7 +11,6 @@
 use crate::app::clients::Roots;
 use crate::app::error::{AppError, ErrorKind, Result};
 use crate::app::sessions::sources::wb;
-use rusqlite::Connection;
 use serde::Serialize;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
@@ -92,9 +91,6 @@ pub fn load_for(roots: &Roots, target: &Target, full: bool) -> Preview {
     }
     if target.kind == "trae_plugin" {
         return load_trae_plugin(roots, target, full);
-    }
-    if target.kind == "qoder_plugin" {
-        return load_qoder_plugin(roots, target, full);
     }
     match super::backend::backend_for(&target.kind) {
         Some(backend) => backend.load_preview(roots, target, full),
@@ -389,7 +385,7 @@ fn read_tail_messages(path: &Path, limit: usize) -> Vec<Message> {
     out
 }
 
-// ------------------------------------------------------------------ Trae / Qoder 插件
+// ------------------------------------------------------------------ Trae 插件
 
 fn load_trae_plugin(roots: &Roots, target: &Target, full: bool) -> Preview {
     let Some(items) = crate::app::sessions::sources::trae_plugin::preview(
@@ -415,40 +411,6 @@ fn load_trae_plugin(roots: &Roots, target: &Target, full: bool) -> Preview {
         messages,
         false,
         "来源：Trae IDEA 插件运行日志",
-        EXPORT_MAX_MESSAGES,
-        !full,
-    )
-}
-
-fn load_qoder_plugin(roots: &Roots, target: &Target, full: bool) -> Preview {
-    let cn = target.source_key == "qoder_plugin_cn";
-    let Some(items) = crate::app::sessions::sources::qoder_plugin::preview(
-        roots,
-        &target.source_key,
-        &target.session_id,
-    ) else {
-        return Preview {
-            note: "Qoder 插件会话正文已不存在".into(),
-            ..Default::default()
-        };
-    };
-    let messages = items
-        .into_iter()
-        .map(|(role, text, time)| Message {
-            role,
-            text: clip(&clean(&text)),
-            time,
-            id: String::new(),
-        })
-        .collect();
-    result_with(
-        messages,
-        false,
-        if cn {
-            "来源：Qoder CN 插件"
-        } else {
-            "来源：Qoder 插件"
-        },
         EXPORT_MAX_MESSAGES,
         !full,
     )
@@ -579,212 +541,6 @@ fn parse_codebuddy(file: &Path) -> Option<Message> {
         time: 0,
         id: String::new(),
     })
-}
-
-// ------------------------------------------------------------------ Qoder
-
-pub(crate) fn load_qoder(roots: &Roots, target: &Target, full: bool) -> Preview {
-    let intl = target.source_key == "qoder_intl";
-    let path = roots.qoder(intl).join("main.sqlite");
-    let Some(conn) = open_ro(&path) else {
-        return result(Vec::new(), false, "会话库无法读取（客户端可能正在写入）");
-    };
-    // 全量模式给一个宽松的行数硬顶：SQL 层截断比内存截断便宜
-    let cap = if full {
-        EXPORT_MAX_MESSAGES as i64 + 1000
-    } else {
-        -1
-    };
-    let mut messages = Vec::new();
-    let stmt = conn.prepare_cached(&format!(
-        "SELECT message_id, payload_json FROM chat_session_messages
-         WHERE session_id = ?1 ORDER BY sequence, created_at LIMIT {cap}"
-    ));
-    if let Ok(mut stmt) = stmt {
-        if let Ok(rows) = stmt.query_map([&target.session_id], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        }) {
-            for (mid, raw) in rows.flatten() {
-                if let Some(message) = parse_qoder(&mid, &raw) {
-                    messages.push(message);
-                }
-            }
-        }
-    }
-    result_with(messages, false, "", EXPORT_MAX_MESSAGES, !full)
-}
-
-fn parse_qoder(mid: &str, raw: &str) -> Option<Message> {
-    let data: serde_json::Value = serde_json::from_str(raw).ok()?;
-    let role = data
-        .get("role")
-        .and_then(|v| v.as_str())
-        .map(str::to_string)
-        .unwrap_or_else(|| {
-            if mid.starts_with("assistant:") {
-                "assistant".to_string()
-            } else {
-                "user".to_string()
-            }
-        });
-    if role != "user" && role != "assistant" {
-        return None;
-    }
-    let mut body = data
-        .get("text")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    if body.trim().is_empty() {
-        // 新库把正文放在 parts[type=text]
-        if let Some(parts) = data.get("parts").and_then(|v| v.as_array()) {
-            body = parts
-                .iter()
-                .filter_map(|part| {
-                    let kind = part.get("type").and_then(|v| v.as_str()).unwrap_or("");
-                    if kind == "text" {
-                        part.get("text").and_then(|v| v.as_str())
-                    } else {
-                        None
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-        }
-    }
-    let text = clean(&body);
-    if text.is_empty() {
-        return None;
-    }
-    Some(Message {
-        role,
-        text: clip(&text),
-        time: 0,
-        id: mid.to_string(),
-    })
-}
-
-// ------------------------------------------------------------------ ZCode
-
-pub(crate) fn load_zcode(roots: &Roots, target: &Target, full: bool) -> Preview {
-    let path = roots.zcode().join("cli").join("db").join("db.sqlite");
-    let Some(conn) = open_ro(&path) else {
-        return result(Vec::new(), false, "会话库无法读取（客户端可能正在写入）");
-    };
-    let total: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM message WHERE session_id = ?1",
-            [&target.session_id],
-            |row| row.get(0),
-        )
-        .unwrap_or(0);
-
-    // 全量模式放宽到消息硬顶（留 1000 余量给 system/空正文行），SQL 层截断
-    let cap = if full {
-        EXPORT_MAX_MESSAGES as i64 + 1000
-    } else {
-        -1
-    };
-    let mut rows: Vec<(String, String)> = Vec::new();
-    if (total as usize) > HEAD_MESSAGES + TAIL_MESSAGES && !full {
-        if let Ok(mut stmt) = conn.prepare(
-            "SELECT id, data FROM message WHERE session_id = ?1
-             ORDER BY sequence, time_created LIMIT ?2",
-        ) {
-            if let Ok(items) = stmt.query_map(
-                rusqlite::params![target.session_id, HEAD_MESSAGES as i64],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-            ) {
-                rows.extend(items.flatten());
-            }
-        }
-        if let Ok(mut stmt) = conn.prepare(
-            "SELECT id, data FROM message WHERE session_id = ?1
-             ORDER BY sequence DESC, time_created DESC LIMIT ?2",
-        ) {
-            if let Ok(items) = stmt.query_map(
-                rusqlite::params![target.session_id, TAIL_MESSAGES as i64],
-                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-            ) {
-                let mut tail: Vec<(String, String)> = items.flatten().collect();
-                tail.reverse();
-                rows.extend(tail);
-            }
-        }
-    } else if let Ok(mut stmt) = conn.prepare(&format!(
-        "SELECT id, data FROM message WHERE session_id = ?1 ORDER BY sequence, time_created LIMIT {cap}"
-    )) {
-        if let Ok(items) = stmt.query_map([&target.session_id], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        }) {
-            rows.extend(items.flatten());
-        }
-    }
-
-    // 正文在 part 表，一次查回来再归组
-    let ids: Vec<String> = rows.iter().map(|(id, _)| id.clone()).collect();
-    let mut texts: std::collections::HashMap<String, Vec<String>> =
-        std::collections::HashMap::new();
-    if !ids.is_empty() {
-        let marks = vec!["?"; ids.len()].join(",");
-        let sql = format!(
-            "SELECT message_id, data FROM part WHERE message_id IN ({marks}) ORDER BY sequence"
-        );
-        if let Ok(mut stmt) = conn.prepare(&sql) {
-            let params: Vec<&dyn rusqlite::ToSql> =
-                ids.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
-            if let Ok(items) = stmt.query_map(params.as_slice(), |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            }) {
-                for (mid, raw) in items.flatten() {
-                    let Ok(part) = serde_json::from_str::<serde_json::Value>(&raw) else {
-                        continue;
-                    };
-                    if part.get("type").and_then(|v| v.as_str()) == Some("text") {
-                        if let Some(text) = part.get("text").and_then(|v| v.as_str()) {
-                            texts.entry(mid).or_default().push(text.to_string());
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    let mut messages = Vec::new();
-    for (id, raw) in &rows {
-        let Ok(meta) = serde_json::from_str::<serde_json::Value>(raw) else {
-            continue;
-        };
-        let role = meta.get("role").and_then(|v| v.as_str()).unwrap_or("");
-        if role != "user" && role != "assistant" {
-            continue;
-        }
-        let text = clean(&texts.get(id).cloned().unwrap_or_default().join("\n"));
-        if text.is_empty() {
-            continue;
-        }
-        messages.push(Message {
-            role: role.to_string(),
-            text: clip(&text),
-            time: 0,
-            id: String::new(),
-        });
-    }
-    // 与头尾截取同口径：只有「总量超出头尾之和」才是真的只读了片段；
-    // 用 messages.len() 比，会把 system/空正文行误算成被截断
-    let truncated = if full {
-        messages.len() >= EXPORT_MAX_MESSAGES
-    } else {
-        total as usize > HEAD_MESSAGES + TAIL_MESSAGES
-    };
-    result_with(messages, truncated, "", EXPORT_MAX_MESSAGES, !full)
-}
-
-fn open_ro(path: &Path) -> Option<Connection> {
-    if !path.exists() {
-        return None;
-    }
-    Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()
 }
 
 #[cfg(test)]

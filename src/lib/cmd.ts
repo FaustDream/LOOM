@@ -33,25 +33,11 @@ import type {
   UpdateInfo,
   ActivityOverview,
   AddOutcome,
-  ClaimOutcome,
-  ClaimPlan,
   CodebuddyTargetStatus,
   CreditSnapshot,
   DailyActive,
-  DeployReport,
-  DidaState,
-  DidaTask,
-  DidaTaskInput,
-  DidaMember,
-  DidaListOptions,
-  DidaProject,
-  DidaProjectInput,
-  DidaSnapshot,
-  DidaView,
   Facets,
   Filter,
-  HubSnapshot,
-  ImportReport,
   LogLine,
   LogFilter,
   LogContext,
@@ -86,13 +72,6 @@ import type {
   ModelFreeQuota,
   QuotaBatchReport,
   AccountUsage,
-  ZcodeState,
-  ZcodeSettings,
-  ZcodeAccountResult,
-  ZcodeSwitchReport,
-  ZcodeEligibility,
-  ZcodeCaptchaConfig,
-  ZcodeLoginStart,
   Order,
   PlatformInfo,
   FetchRequest,
@@ -115,7 +94,6 @@ export interface CmdArgs {
   settings_get: { key: string };
   settings_set: { key: string; value: unknown };
   account_list: void;
-  account_set_enabled: { iid: string; enabled: boolean };
   account_set_alias: { iid: string; alias: string };
   account_set_note: { iid: string; note: string };
   account_reward_credits: { iid: string };
@@ -165,25 +143,6 @@ export interface CmdArgs {
   open_external: { url: string };
   open_private_browser: { url: string };
   app_show_window: void;
-  hub_snapshot: void;
-  hub_skill_import_many: { target: string; names: string[] };
-  hub_skill_deploy: { name: string; targets: string[] };
-  hub_skill_deploy_many: { names: string[]; targets: string[] };
-  hub_skill_remove: { name: string; targets: string[] };
-  hub_skill_delete: { name: string };
-  hub_skill_delete_many: { names: string[] };
-  hub_skill_import: { target: string; name: string };
-  hub_skill_import_local: { path: string };
-  hub_skill_import_url: { url: string };
-  hub_skill_create: { name: string; text: string };
-  hub_mcp_import: { text: string; targets: string[] };
-  hub_mcp_import_url: { url: string; targets: string[] };
-  hub_mcp_import_local: { path: string; targets: string[] };
-  hub_mcp_remove: { name: string; targets: string[] };
-  hub_mcp_delete: { name: string };
-  hub_mcp_deploy: { name: string; targets: string[] };
-  hub_mcp_deploy_many: { names: string[]; targets: string[] };
-  hub_mcp_claim: { name: string; source: string; targets: string[] };
   session_scan: void;
   session_files_scan: void;
   session_files_delete: { paths: string[] };
@@ -215,44 +174,6 @@ export interface CmdArgs {
   daily_state: void;
   daily_run_now: void;
   credit_claims_recent: { limit?: number | null };
-  dida_state: void;
-  dida_token_set: { token: string };
-  dida_token_clear: void;
-  dida_task_create: {
-    title: string;
-    project_id: string;
-    content?: string | null;
-    due_date?: string | null;
-    priority?: number | null;
-    is_all_day?: boolean | null;
-  };
-  dida_tasks: { project_id: string };
-  dida_task_update: {
-    task_id: string;
-    project_id: string;
-    title: string;
-    content?: string | null;
-    due_date?: string | null;
-    priority?: number | null;
-    is_all_day?: boolean | null;
-  };
-  dida_task_complete: { project_id: string; task_id: string };
-  dida_task_delete: { project_id: string; task_id: string };
-  dida_task_save: { input: DidaTaskInput };
-  dida_task_detail: { project_id: string; task_id: string };
-  dida_tasks_completed: { project_ids: string[]; from: string; to: string };
-  dida_tasks_undone: void;
-  dida_tasks_complete_many: { pairs: [string, string][] };
-  dida_tasks_move: { pairs: [string, string][]; to_project_id: string };
-  dida_task_assign: { project_id: string; task_id: string; username: string };
-  dida_task_unassign: { project_id: string; task_id: string };
-  dida_project_members: { project_id: string };
-  dida_list_options: void;
-  dida_project_save: { input: DidaProjectInput };
-  dida_snapshot: { from: string; to: string };
-  dida_view_get: void;
-  dida_view_set: { view: DidaView };
-  dida_task_reopen: { project_id: string; task_id: string };
   catalog_status: void;
   catalog_refresh: { request: CatalogSyncRequest };
   catalog_library: { query: CatalogQuery };
@@ -279,26 +200,7 @@ export interface CmdArgs {
   config_get: void;
   config_set: { config: AppConfig };
   network_selfcheck: void;
-  zcode_claim_plans: { iid: string };
   // captchaParam / captchaRegion：界面完成安全验证后带回来的一次性验证票据与所属区域
-  zcode_claim_run: {
-    iid: string;
-    planId: string;
-    captchaParam?: string;
-    captchaRegion?: string;
-    auto?: boolean;
-  };
-  zcode_state: void;
-  zcode_settings: void;
-  zcode_settings_set: { input: ZcodeSettings };
-  zcode_capture: { name?: string | null };
-  zcode_switch: { iid: string; force?: boolean };
-  zcode_kill: void;
-  zcode_quota_refresh: { iids?: string[] | null };
-  zcode_refresh_eligibility: { iids?: string[] | null };
-  zcode_captcha_config: void;
-  zcode_login_start: { provider: 'bigmodel' | 'zai' };
-  zcode_login_cancel: void;
   log_query: { filter: LogFilter };
   log_span: void;
   log_stats: { filter: LogFilter };
@@ -356,7 +258,6 @@ export interface CmdReturn {
   settings_get: unknown;
   settings_set: void;
   account_list: AccountView[];
-  account_set_enabled: boolean;
   account_set_alias: string;
   account_set_note: string;
   account_reward_credits: RewardCredits;
@@ -402,25 +303,6 @@ export interface CmdReturn {
   open_external: void;
   open_private_browser: string;
   app_show_window: void;
-  hub_snapshot: HubSnapshot;
-  hub_skill_import_many: ImportReport;
-  hub_skill_deploy: DeployReport;
-  hub_skill_deploy_many: DeployReport;
-  hub_skill_remove: DeployReport;
-  hub_skill_delete: DeployReport;
-  hub_skill_delete_many: DeployReport;
-  hub_skill_import: { name: string };
-  hub_skill_import_local: { name: string; description: string };
-  hub_skill_import_url: { name: string; description: string };
-  hub_skill_create: { name: string; description: string };
-  hub_mcp_import: { names: string[]; report: DeployReport };
-  hub_mcp_import_url: { names: string[]; report: DeployReport };
-  hub_mcp_import_local: { names: string[]; report: DeployReport };
-  hub_mcp_remove: DeployReport;
-  hub_mcp_delete: DeployReport;
-  hub_mcp_deploy: DeployReport;
-  hub_mcp_deploy_many: DeployReport;
-  hub_mcp_claim: DeployReport;
   session_scan: SessionScanReport;
   session_files_scan: SessionFileReport;
   session_files_delete: SessionFileDeleteReport;
@@ -452,29 +334,6 @@ export interface CmdReturn {
   daily_state: RoundResult | null;
   daily_run_now: RoundResult;
   credit_claims_recent: RecentClaim[];
-  dida_state: DidaState;
-  dida_token_set: DidaState;
-  dida_token_clear: DidaState;
-  dida_task_create: DidaTask;
-  dida_tasks: DidaTask[];
-  dida_task_update: DidaTask;
-  dida_task_complete: void;
-  dida_task_delete: void;
-  dida_task_save: DidaTask;
-  dida_task_detail: DidaTask;
-  dida_tasks_completed: DidaTask[];
-  dida_tasks_undone: DidaTask[];
-  dida_tasks_complete_many: number;
-  dida_tasks_move: number;
-  dida_task_assign: void;
-  dida_task_unassign: void;
-  dida_project_members: DidaMember[];
-  dida_list_options: DidaListOptions;
-  dida_project_save: DidaProject;
-  dida_snapshot: DidaSnapshot;
-  dida_view_get: DidaView;
-  dida_view_set: DidaView;
-  dida_task_reopen: DidaTask;
   catalog_status: CatalogSourceStatus[];
   catalog_refresh: CatalogRefreshReport;
   catalog_library: CatalogPage;
@@ -501,19 +360,6 @@ export interface CmdReturn {
   config_get: AppConfig;
   config_set: void;
   network_selfcheck: SelfcheckReport;
-  zcode_claim_plans: ClaimPlan[];
-  zcode_claim_run: ClaimOutcome;
-  zcode_state: ZcodeState;
-  zcode_settings: ZcodeSettings;
-  zcode_settings_set: ZcodeSettings;
-  zcode_capture: ZcodeAccountResult;
-  zcode_switch: ZcodeSwitchReport;
-  zcode_kill: ZcodeState;
-  zcode_quota_refresh: QuotaBatchReport;
-  zcode_refresh_eligibility: ZcodeEligibility[];
-  zcode_captcha_config: ZcodeCaptchaConfig;
-  zcode_login_start: ZcodeLoginStart;
-  zcode_login_cancel: void;
   log_query: LogLine[];
   log_span: LogSpan;
   log_stats: LogStat[];
@@ -614,7 +460,6 @@ const CMD_LABELS: Record<string, string> = {
   settings_get: '读取设置',
   settings_set: '修改设置',
   account_list: '读取账号列表',
-  account_set_enabled: '启用/停用账号',
   account_set_alias: '设置账号别名',
   account_set_note: '设置账号备注',
   account_reward_credits: '读取奖励积分明细',
@@ -656,25 +501,6 @@ const CMD_LABELS: Record<string, string> = {
   account_open_client: '打开客户端',
   open_external: '打开外部链接',
   open_private_browser: '打开登录页（无痕）',
-  hub_snapshot: '读取技能与 MCP',
-  hub_skill_import: '导入技能',
-  hub_skill_import_many: '批量导入技能',
-  hub_skill_import_local: '手动导入技能（本地目录）',
-  hub_skill_import_url: '从链接导入技能',
-  hub_skill_create: '手动新建技能',
-  hub_skill_deploy: '部署技能',
-  hub_skill_deploy_many: '批量部署技能',
-  hub_skill_remove: '移除技能',
-  hub_skill_delete: '统一删除技能',
-  hub_skill_delete_many: '批量统一删除技能',
-  hub_mcp_import: '导入 MCP',
-  hub_mcp_import_url: '从链接导入 MCP',
-  hub_mcp_import_local: '从本地文件导入 MCP',
-  hub_mcp_deploy: '部署 MCP',
-  hub_mcp_deploy_many: '批量部署 MCP',
-  hub_mcp_remove: '移除 MCP',
-  hub_mcp_delete: '统一删除 MCP',
-  hub_mcp_claim: '收录 MCP 到分发库',
   session_scan: '扫描会话',
   session_files_scan: '读取会话存储清单',
   session_files_delete: '删除会话存储条目',
@@ -705,19 +531,6 @@ const CMD_LABELS: Record<string, string> = {
   checkin_batch: '批量签到',
   daily_state: '读取轮询结果',
   daily_run_now: '手动跑一轮轮询',
-  zcode_claim_plans: '拉取可领活动',
-  zcode_claim_run: '领取活动',
-  zcode_state: '读取 ZCode 运行状态',
-  zcode_settings: '读取 ZCode 账号库设置',
-  zcode_settings_set: '保存 ZCode 账号库设置',
-  zcode_capture: '保存 ZCode 当前登录',
-  zcode_switch: '切换 ZCode 账号',
-  zcode_kill: '关闭 ZCode',
-  zcode_quota_refresh: '刷新 ZCode 额度',
-  zcode_refresh_eligibility: '刷新 ZCode 活动资格',
-  zcode_captcha_config: '读取 ZCode 验证码配置',
-  zcode_login_start: 'ZCode 添加账号',
-  zcode_login_cancel: '取消 ZCode 添加账号',
   log_query: '查询日志',
   log_span: '读取日志时间范围',
   log_stats: '日志聚合',
@@ -734,29 +547,6 @@ const CMD_LABELS: Record<string, string> = {
   network_selfcheck: '网络与档案自检',
   config_set: '保存应用配置',
   credit_claims_recent: '读取最近领取',
-  dida_state: '读取滴答清单状态',
-  dida_token_set: '保存滴答清单口令',
-  dida_token_clear: '清除滴答清单口令',
-  dida_task_create: '写入滴答清单任务',
-  dida_tasks: '读取滴答清单任务',
-  dida_task_update: '更新滴答清单任务',
-  dida_task_complete: '完成滴答清单任务',
-  dida_task_delete: '删除滴答清单任务',
-  dida_task_save: '保存滴答清单任务',
-  dida_task_detail: '读取任务详情',
-  dida_tasks_completed: '读取已完成任务',
-  dida_tasks_undone: '读取全部未完成任务',
-  dida_tasks_complete_many: '批量完成任务',
-  dida_tasks_move: '移动任务',
-  dida_task_assign: '指派负责人',
-  dida_task_unassign: '取消指派',
-  dida_project_members: '读取清单成员',
-  dida_list_options: '读取清单选项',
-  dida_project_save: '保存滴答清单',
-  dida_snapshot: '刷新滴答全量快照',
-  dida_view_get: '读取滴答视图记忆',
-  dida_view_set: '保存滴答视图记忆',
-  dida_task_reopen: '恢复任务进行中',
   catalog_status: '读取剧集来源状态',
   catalog_refresh: '刷新剧集更新',
   catalog_library: '检索全球作品资料',
@@ -821,7 +611,6 @@ const KEY_ACTIONS = new Set<string>([
   'doubao_browser_login_start',
   'doubao_browser_login_cancel',
   'account_reauth_start',
-  'account_set_enabled',
   'account_set_alias',
   'account_set_note',
   'config_snapshot_clear',
@@ -842,46 +631,7 @@ const KEY_ACTIONS = new Set<string>([
   'session_hide',
   'session_tag_set',
   'session_export',
-  'zcode_claim_run',
-  'zcode_refresh_eligibility',
-  'zcode_settings_set',
-  'zcode_capture',
-  'zcode_switch',
-  'zcode_kill',
-  'zcode_login_start',
-  'zcode_login_cancel',
-  'hub_skill_import',
-  'hub_skill_import_many',
-  'hub_skill_import_local',
-  'hub_skill_import_url',
-  'hub_skill_create',
-  'hub_skill_deploy',
-  'hub_skill_deploy_many',
-  'hub_skill_remove',
-  'hub_skill_delete',
-  'hub_skill_delete_many',
-  'hub_mcp_import',
-  'hub_mcp_import_url',
-  'hub_mcp_import_local',
-  'hub_mcp_deploy',
-  'hub_mcp_deploy_many',
-  'hub_mcp_remove',
-  'hub_mcp_delete',
-  'hub_mcp_claim',
   'settings_set',
-  'dida_token_set',
-  'dida_token_clear',
-  'dida_task_create',
-  'dida_task_update',
-  'dida_task_complete',
-  'dida_task_delete',
-  'dida_task_save',
-  'dida_tasks_complete_many',
-  'dida_tasks_move',
-  'dida_task_assign',
-  'dida_task_unassign',
-  'dida_project_save',
-  'dida_task_reopen',
   'catalog_refresh',
   'catalog_source_set',
   'catalog_retry',

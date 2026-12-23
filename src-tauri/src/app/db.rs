@@ -227,15 +227,6 @@ impl Db {
                      -- trigram：中文子串搜索的前提（unicode61 把整段 CJK 当一个 token）
                      tokenize='trigram'
                  );
-                 CREATE TABLE IF NOT EXISTS hub_items (
-                     kind       TEXT NOT NULL,
-                     name       TEXT NOT NULL,
-                     targets    TEXT NOT NULL DEFAULT '[]',
-                     deployed   TEXT NOT NULL DEFAULT '{}',
-                     digest     TEXT NOT NULL DEFAULT '',
-                     updated_at INTEGER NOT NULL,
-                     PRIMARY KEY (kind, name)
-                 );
                  -- 动漫/影视更新库：只缓存归一化后的条目，源原始响应不落库。
                  -- favorite 是用户态，因此 upsert 时必须单独保留，不能被刷新覆盖。
                  CREATE TABLE IF NOT EXISTS catalog_items (
@@ -491,7 +482,7 @@ mod tests {
         db.write(|conn| {
             conn.execute(
                 "INSERT INTO session_marks(source_key, session_id, pinned_at)
-                 VALUES ('qoder_cn', 's1', '2026-11-15T00:00:00+08:00')",
+                 VALUES ('workbuddy', 's1', '2026-11-15T00:00:00+08:00')",
                 [],
             )?;
             Ok(())

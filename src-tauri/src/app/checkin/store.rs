@@ -719,15 +719,15 @@ mod tests {
         let db = Db::open_at(&path).unwrap();
         let store = SqliteCheckin::new(&db);
         let first = claim("activity:plan:123", 100);
-        assert!(store.insert_claim("zcode:u1", &first).unwrap());
+        assert!(store.insert_claim("workbuddy:u1", &first).unwrap());
         let mut replay = first.clone();
         replay.amount = Some(99.0);
         replay.claimed_at = 200;
-        assert!(!store.insert_claim("zcode:u1", &replay).unwrap());
-        assert!(store.insert_claim("zcode:u2", &replay).unwrap());
-        assert_eq!(store.claims("zcode:u1").unwrap(), vec![first.clone()]);
-        assert_eq!(store.claims("zcode:u2").unwrap(), vec![replay]);
-        assert!(store.claims("zcode:missing").unwrap().is_empty());
+        assert!(!store.insert_claim("workbuddy:u1", &replay).unwrap());
+        assert!(store.insert_claim("workbuddy:u2", &replay).unwrap());
+        assert_eq!(store.claims("workbuddy:u1").unwrap(), vec![first.clone()]);
+        assert_eq!(store.claims("workbuddy:u2").unwrap(), vec![replay]);
+        assert!(store.claims("workbuddy:missing").unwrap().is_empty());
         drop(db);
         let reopened = Db::open_at(&path).unwrap();
         // 重开应无感升到当前 schema 版本（走增量迁移）
@@ -736,7 +736,7 @@ mod tests {
             crate::app::db::SCHEMA_VERSION
         );
         assert_eq!(
-            SqliteCheckin::new(&reopened).claims("zcode:u1").unwrap(),
+            SqliteCheckin::new(&reopened).claims("workbuddy:u1").unwrap(),
             vec![first]
         );
     }
@@ -769,13 +769,13 @@ mod tests {
         let store = SqliteCheckin::new(&db);
         for at in (1..=105).rev() {
             store
-                .insert_claim("zcode:u1", &claim(&format!("event:{at:03}"), at))
+                .insert_claim("workbuddy:u1", &claim(&format!("event:{at:03}"), at))
                 .unwrap();
         }
         store
-            .insert_claim("zcode:u1", &claim("event:tie", 105))
+            .insert_claim("workbuddy:u1", &claim("event:tie", 105))
             .unwrap();
-        let rows = store.claims("zcode:u1").unwrap();
+        let rows = store.claims("workbuddy:u1").unwrap();
         assert_eq!(rows.len(), 100);
         assert_eq!(rows[0].event_key, "event:tie");
         assert_eq!(rows[1].event_key, "event:105");
@@ -783,7 +783,7 @@ mod tests {
         assert!(rows
             .windows(2)
             .all(|pair| pair[0].claimed_at >= pair[1].claimed_at));
-        assert_eq!(store.claims("zcode:u1").unwrap(), rows);
+        assert_eq!(store.claims("workbuddy:u1").unwrap(), rows);
     }
 
     #[test]
@@ -827,18 +827,18 @@ mod tests {
         let db = Db::open_at(&dir.path().join("app.db")).unwrap();
         let clock = FakeClock::at("2026-11-02T08:00:00+08:00");
         let store = SqliteCheckin::new(&db);
-        repo::upsert_identity(&db, &identity("zcode:u1", "zcode"), 1).unwrap();
-        store.note_balance("zcode:u1", 100.0, &clock).unwrap();
-        store.note_balance("zcode:u1", 150.0, &clock).unwrap();
+        repo::upsert_identity(&db, &identity("workbuddy:u1", "workbuddy"), 1).unwrap();
+        store.note_balance("workbuddy:u1", 100.0, &clock).unwrap();
+        store.note_balance("workbuddy:u1", 150.0, &clock).unwrap();
         assert_eq!(
-            store.balance_on("zcode:u1", "2026-11-02"),
+            store.balance_on("workbuddy:u1", "2026-11-02"),
             Some(100.0),
             "同日第二笔不能覆盖基线"
         );
 
         store
             .note_view(
-                "zcode:u1",
+                "workbuddy:u1",
                 None,
                 None,
                 Some(130.0),
@@ -852,7 +852,7 @@ mod tests {
         };
         assert_eq!(rows[0].balance, Some(130.0), "列表显示最新余额");
         assert_eq!(
-            today_delta(&db, "zcode:u1", clock.today()),
+            today_delta(&db, "workbuddy:u1", clock.today()),
             Some(30.0),
             "最新 130 - 基线 100 = 今天到账 30"
         );
@@ -862,7 +862,7 @@ mod tests {
     fn hydrate_restores_quota_and_nearest_lot() {
         let dir = tempfile::TempDir::new().unwrap();
         let db = Db::open_at(&dir.path().join("app.db")).unwrap();
-        repo::upsert_identity(&db, &identity("zcode:u1", "zcode"), 1).unwrap();
+        repo::upsert_identity(&db, &identity("workbuddy:u1", "workbuddy"), 1).unwrap();
         let clock = FakeClock::at("2026-11-02T09:00:00+08:00");
         let at = clock.now().timestamp_millis();
         let lot = |amount: f64, days: i64, key: &str| CreditLot {
@@ -874,7 +874,7 @@ mod tests {
         };
         SqliteCheckin::new(&db)
             .note_view(
-                "zcode:u1",
+                "workbuddy:u1",
                 Some(std::collections::BTreeMap::from([(
                     "周额度".to_string(),
                     42.0,
@@ -906,17 +906,17 @@ mod tests {
 
     /// 平台说「一批不剩」时不能退回台账。
     ///
-    /// 台账只记发放、不记消耗：Qoder 余额 0（平台返回空批次）时若退回台账，
+    /// 台账只记发放、不记消耗：平台返回空批次时若退回台账，
     /// 会把早就用掉的发放批次当成「即将过期」报出来——实测就是余额 0 仍显示 1200 到期。
     #[test]
     fn empty_platform_lots_do_not_resurrect_ledger_expiring() {
         let dir = tempfile::TempDir::new().unwrap();
         let db = Db::open_at(&dir.path().join("app.db")).unwrap();
-        repo::upsert_identity(&db, &identity("qoder:u1", "qoder"), 1).unwrap();
+        repo::upsert_identity(&db, &identity("workbuddy:u1", "workbuddy"), 1).unwrap();
         let clock = FakeClock::at("2026-11-02T09:00:00+08:00");
         SqliteCheckin::new(&db)
             .note_view(
-                "qoder:u1",
+                "workbuddy:u1",
                 None,
                 Some(Vec::new()),
                 Some(0.0),
@@ -924,7 +924,7 @@ mod tests {
             )
             .unwrap();
         SqliteLedger::new(&db)
-            .add_if_needed(false, "qoder:u1", 1200.0, Some(3), &clock)
+            .add_if_needed(false, "workbuddy:u1", 1200.0, Some(3), &clock)
             .unwrap();
 
         let mut rows = repo::list(&db).unwrap();
@@ -990,10 +990,10 @@ mod tests {
     fn hydrate_keeps_quota_empty_for_non_quota_platforms() {
         let dir = tempfile::TempDir::new().unwrap();
         let db = Db::open_at(&dir.path().join("app.db")).unwrap();
-        repo::upsert_identity(&db, &identity("qoder:u1", "qoder"), 1).unwrap();
+        repo::upsert_identity(&db, &identity("workbuddy:u1", "workbuddy"), 1).unwrap();
         let clock = FakeClock::at("2026-11-02T09:00:00+08:00");
         SqliteCheckin::new(&db)
-            .note_view("qoder:u1", None, Some(Vec::new()), None, 1_760_000_000_000)
+            .note_view("workbuddy:u1", None, Some(Vec::new()), None, 1_760_000_000_000)
             .unwrap();
 
         let mut rows = repo::list(&db).unwrap();
@@ -1027,19 +1027,19 @@ mod tests {
         let store = SqliteCheckin::new(&db);
         let clock = FakeClock::at("2026-11-02T09:00:00+08:00");
 
-        assert!(!store.reserved_today("qoder:u1", &clock), "初始未提交");
+        assert!(!store.reserved_today("workbuddy:u1", &clock), "初始未提交");
 
-        store.reserve_today("qoder:u1", &clock).unwrap();
-        assert!(store.reserved_today("qoder:u1", &clock));
-        assert!(!store.reserved_today("qoder:u2", &clock), "标记按账号隔离");
+        store.reserve_today("workbuddy:u1", &clock).unwrap();
+        assert!(store.reserved_today("workbuddy:u1", &clock));
+        assert!(!store.reserved_today("workbuddy:u2", &clock), "标记按账号隔离");
 
-        store.settle_today("qoder:u1", &clock).unwrap();
-        assert!(!store.reserved_today("qoder:u1", &clock), "确认后清除");
+        store.settle_today("workbuddy:u1", &clock).unwrap();
+        assert!(!store.reserved_today("workbuddy:u1", &clock), "确认后清除");
 
         // 跨天：昨天的标记不作用于今天（查询本身按当天过滤）
-        store.reserve_today("qoder:u1", &clock).unwrap();
+        store.reserve_today("workbuddy:u1", &clock).unwrap();
         let next = FakeClock::at("2026-11-03T09:00:00+08:00");
-        assert!(!store.reserved_today("qoder:u1", &next), "跨天不残留");
+        assert!(!store.reserved_today("workbuddy:u1", &next), "跨天不残留");
 
         // cleanup 把非当天的行物理清掉，避免无限增长
         store.cleanup(&next).unwrap();

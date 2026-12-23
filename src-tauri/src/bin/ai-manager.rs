@@ -44,13 +44,12 @@ fn main() {
     // 应用配置：加载 data/config.toml
     config::init(&state.db);
 
-    // 后台任务：统一调度器（所有定时任务）、技能同步、事件源桥、模型接口自启、
+    // 后台任务：统一调度器（所有定时任务）、事件源桥、模型接口自启、
     // 资料库最新更新热刷新。启动扫描、会话扫描、活动领取都已是调度器里的任务。
     // 事件经统一总线 → SSE 送浏览器。
-    let (db, activity, hub, catalog) = (
+    let (db, activity, catalog) = (
         state.db.clone(),
         state.activity.clone(),
-        state.hub.clone(),
         state.catalog.clone(),
     );
     background::spawn_scheduler(
@@ -60,10 +59,6 @@ fn main() {
         catalog.clone(),
         state.sessions.clone(),
     );
-    // 技能 / MCP 实时同步：文件一变就推事件刷新界面，库变了再按开关自动分发
-    background::spawn_hub_watch(db.clone(), hub);
-    // ZCode 运行状态监测：客户端启停 / 登录文件变化实时推 `zcode:state`
-    background::spawn_zcode_watch(db.clone());
     background::spawn_source_bridges();
     background::spawn_catalog_hot_sync(catalog.clone());
     background::spawn_catalog_dedupe_backfill(catalog);

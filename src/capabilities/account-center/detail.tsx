@@ -13,9 +13,10 @@ import { queryCmd } from '@/lib/cmd';
 import { daysUntil, fmtAmount, fmtDay, fmtTime } from '@/lib/format';
 import { cn } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Hint, Meter, Notice, Tabs, Tag } from '@/components/ui';
+import { Hint, Meter, Notice, SkeletonBlock, StateBlock, Tabs, Tag } from '@/components/ui';
 import type {
   AccountDetail,
+  AccountUsage,
   AccountView,
   CodebuddyTargetStatus,
   CreditClaim,
@@ -26,12 +27,12 @@ import type {
 import {
   FEATURE_CHECKIN,
   FEATURE_SWITCH_IDE,
-  FEATURE_SWITCH_IDEA,
   FEATURE_TRAVEL,
   featurePlatform,
   usePlatformFeatures,
 } from '@/lib/features';
 import { TravelCard } from './travel';
+import { UsagePanel } from './usage';
 import { creditUnit } from './credit-unit';
 import { FAIL_LABEL, TRANSIENT_FAIL } from './columns';
 import { DataTable, type Column } from '@/components/ui/table';
@@ -201,7 +202,7 @@ function CardTitle({ children, right }: { children: ReactNode; right?: ReactNode
   );
 }
 
-type DetailTab = 'overview' | 'lots' | 'claims' | 'travel';
+type DetailTab = 'overview' | 'lots' | 'claims' | 'usage' | 'travel';
 
 function DetailTabs({
   tab,
@@ -246,11 +247,7 @@ export function AccountDetailDialog({
   // CodeBuddy 两个客户端的登录状态：只读展示（切换在卡片上）。
   // 两个入口都关掉就连状态都不查——状态卡不渲染。
   const ideSwitchOn = features.on(featurePlatform(account.platform, account.iid), FEATURE_SWITCH_IDE);
-  const ideaSwitchOn = features.on(
-    featurePlatform(account.platform, account.iid),
-    FEATURE_SWITCH_IDEA,
-  );
-  const canSwitchCodebuddy = ideSwitchOn || ideaSwitchOn;
+  const canSwitchCodebuddy = ideSwitchOn;
 
   const detail = useQuery<AccountDetail>({
     queryKey: ['detail', account.iid],
@@ -267,13 +264,23 @@ export function AccountDetailDialog({
     enabled: canSwitchCodebuddy,
   });
 
+  // 使用详情：后端按平台判定能不能取到用量读数，不能的平台直接回「暂未接入」。
+  // 详情弹窗始终给出这一栏；有明细的平台展示用量，没有的平台在页签内说明原因。
+  const usage = useQuery<AccountUsage>({
+    queryKey: ['account_usage', account.iid],
+    queryFn: () => queryCmd('account_usage', { iid: account.iid }),
+    enabled: tab === 'usage',
+    retry: false,
+    staleTime: 30_000,
+  });
+
   // 平台奖励积分明细：按包名聚合的完整口径。属于「看」而不是「操作」，
-  // 批次页与用量页共用这一份查询，不再让用户先点一个按钮才看得到。
+  // 批次页与使用详情页共用这一份查询，不再让用户先点一个按钮才看得到。
   const reward = useQuery<RewardCredits>({
     queryKey: ['reward-credits', account.iid],
     queryFn: () => queryCmd('account_reward_credits', { iid: account.iid }),
     // 批次页读平台积分明细：不点进来就不查。
-    enabled: tab === 'lots' && account.platform === 'workbuddy',
+    enabled: (tab === 'lots' || tab === 'usage') && account.platform === 'workbuddy',
     retry: false,
   });
 
@@ -302,8 +309,8 @@ export function AccountDetailDialog({
   // 也分不清「平台说没有剩余批次」和「还没拿到过批次」。
   const expiring = account.expiring_10d ?? null;
   const quota = Object.entries(d?.quota ?? account.quota).sort((a, b) => b[1] - a[1]);
-  // 只有额度型平台（ZCode）的「更新时间」说的是配额；其余平台别拿批次缓存时刻冒充
-  const quotaAt = account.platform === 'zcode' ? (d?.quota_at ?? account.quota_at) : null;
+  // 只有额度型平台有「配额更新」；没额度窗口就别拿批次缓存时刻冒充
+  const quotaAt = quota.length > 0 ? (d?.quota_at ?? account.quota_at) : null;
   const lastError = error ?? account.error;
   // 「最近查询」不能只看本次会话：上周失败的号也该说失败，否则和登录态列的「登录可能失效」自相矛盾
   const lastFailLabel = account.last_fail_kind
@@ -343,6 +350,7 @@ export function AccountDetailDialog({
   const tabs: { key: DetailTab; label: string }[] = [
     { key: 'overview', label: '概览' },
     { key: 'lots', label: `${unit}批次（${lots.length}）` },
+    { key: 'usage', label: '使用详情' },
     // 国际版没有签到 / 活动领取玩法，详情里不展示领取记录
     ...(platformKey === 'workbuddy_intl'
       ? []
@@ -548,15 +556,6 @@ export function AccountDetailDialog({
                 </div>
               </section>
             )}
-            {quota.length === 0 && account.platform === 'zcode' && (
-              <p className="rounded-lg border border-line bg-card px-4 py-3 text-xs text-muted shadow-card">
-                这个账号没有额度明细（Free 套餐或接口未下发）。
-                {quotaAt
-                  ? `上次刷新 ${fmtTime(quotaAt)}。`
-                  : '在卡片上点「刷新积分」拉一次。'}
-              </p>
-            )}
-
             {/* CodeBuddy 系只回答「两端有没有登录」，账号 ID 与名字都不进界面。 */}
             {canSwitchCodebuddy && (
               <section className="overflow-hidden rounded-lg border border-line bg-card shadow-card">
@@ -660,6 +659,33 @@ export function AccountDetailDialog({
               </section>
             )}
           </div>
+        )}
+
+        {tab === 'usage' && (
+          <section className="overflow-hidden rounded-lg border border-line bg-card shadow-card">
+            <div className="border-b border-line px-4 py-2.5">
+              <CardTitle right={usage.data?.available ? '本地用量读数' : undefined}>
+                使用详情明细
+              </CardTitle>
+            </div>
+            <div className="p-4">
+              {usage.isLoading && <SkeletonBlock rows={6} />}
+              {usage.isError && (
+                <StateBlock
+                  kind="error"
+                  title="使用详情读取失败"
+                  detail={String(usage.error)}
+                  onRetry={() => void usage.refetch()}
+                />
+              )}
+              {!usage.isError && usage.data && !usage.data.available && (
+                <StateBlock kind="empty" title="暂无使用详情" detail={usage.data.note} />
+              )}
+              {!usage.isError && usage.data?.available && (
+                <UsagePanel data={usage.data} reward={reward} />
+              )}
+            </div>
+          </section>
         )}
 
         {tab === 'claims' && platformKey !== 'workbuddy_intl' && (

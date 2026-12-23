@@ -353,68 +353,6 @@ pub(crate) async fn execute_schedule(
                 },
             }
         }
-        ZcodeClaim => {
-            // 新口径：到点的账号先上报激活再查可领套餐，需要验证时推 `zcode:captcha`
-            // 给界面，提交（带验证码参数）与记账都在 `run_claim`。
-            let line =
-                crate::app::zcode::claim::auto_claim_round(db.clone(), service.http().clone()).await;
-            match line {
-                Some(line) => {
-                    events::emit("zcode:claim", &line);
-                    ScheduleOutcome {
-                        ok: true,
-                        detail: line,
-                        changed: true,
-                        next_wake_ms: None,
-                    }
-                }
-                None => ScheduleOutcome {
-                    ok: true,
-                    detail: "没有到点可领的账号".into(),
-                    changed: false,
-                    next_wake_ms: None,
-                },
-            }
-        }
-        ZcodeQuota => {
-            // 账号清单是同步 DB 读；刷新是 async（内部还会再进 blocking 取凭据），
-            // 必须留在 async 上下文里跑，不能塞进 blocking 闭包里 await。
-            let listed = crate::app::runtime::blocking({
-                let db = db.clone();
-                move || crate::app::zcode::store::visible_targets(&db, None, true)
-            })
-            .await
-            .and_then(|rows| rows);
-            match listed {
-                Ok(rows) if rows.is_empty() => ScheduleOutcome {
-                    ok: true,
-                    detail: "没有 ZCode 账号".into(),
-                    changed: false,
-                    next_wake_ms: None,
-                },
-                Ok(rows) => {
-                    let report = crate::app::zcode::quota::refresh_batch(
-                        db.clone(),
-                        service.http().clone(),
-                        &rows,
-                        "schedule",
-                    )
-                    .await;
-                    ScheduleOutcome {
-                        ok: report.failed == 0,
-                        detail: report.message,
-                        changed: report.refreshed > 0,
-                        next_wake_ms: None,
-                    }
-                }
-                Err(e) => ScheduleOutcome {
-                    ok: false,
-                    detail: e.message,
-                    changed: true,
-                    next_wake_ms: None,
-                },
-            }
-        }
         StartupScan => {
             let db = db.clone();
             let result =
@@ -502,8 +440,7 @@ pub(crate) async fn execute_schedule(
                         crate::app::accounts::repo::list(&db)?
                             .into_iter()
                             .filter(|account| {
-                                account.enabled
-                                    && account.has_secret
+                                account.has_secret
                                     && crate::app::providers::platform_of(&account.iid)
                                         == Some("workbuddy")
                             })
@@ -657,7 +594,7 @@ pub fn spawn_source_bridges() {
         }
     });
 
-    // 领取记录是本地台账：签到 / ZCode 活动 / 猫猫旅行任一路径写成功后推一条，
+    // 领取记录是本地台账：签到 / 猫猫旅行任一路径写成功后推一条，
     // 详情面板据此立刻重取，不用等用户点刷新或下一轮轮询。
     crate::app::runtime::runtime().spawn(async move {
         let mut rx = crate::app::checkin::store::subscribe_claims();
@@ -671,94 +608,6 @@ pub fn spawn_source_bridges() {
             }
         }
     });
-}
-
-/// 技能 / MCP 实时同步：文件一变就刷新界面，库变了再按开关自动分发。
-///
-/// 旧行为是「启动 20 秒后跑一次」，用户改了技能库或平台目录要重启才看得到。
-/// 现在常驻轮询变更签名（只 stat 元数据，不读内容）：签名变了推 `hub:changed`，
-/// 前端据此重取快照；库变了且开关开着，顺带把落后于库的平台副本刷新一遍。
-/// 间隔由 `[hub] watch_interval_secs` 决定（账号配置页可改，0 = 仅启动时同步）。
-/// MCP 不参与自动分发（没有中心库，判断不了归属），但它的变化同样会刷新界面。
-pub fn spawn_hub_watch(db: Arc<Db>, hub: Arc<crate::app::hub::Hub>) {
-    crate::app::runtime::runtime().spawn(async move {
-        // 先按老规矩等 20 秒，别跟首屏抢 IO；这一轮同时补上「应用关着时改的库」
-        tokio::time::sleep(std::time::Duration::from_secs(20)).await;
-
-        if auto_sync_enabled(&db).await {
-            let report = sync_now(hub.clone()).await;
-            if report.done() > 0 {
-                log::log(
-                    Level::Info,
-                    "hub",
-                    format!("启动自动同步：{}", report.summary()),
-                );
-            }
-        }
-
-        // 基线取在启动同步之后：同步自己写出来的文件不该算「用户改动」
-        let mut last = hub_signature(hub.clone()).await;
-        loop {
-            // 每轮重读间隔：账号配置页改完立即生效，不用重启
-            let interval = crate::app::config::get().hub.watch_interval_secs.min(60);
-            if interval == 0 {
-                // 关闭实时检测：保持常驻空转（改回非 0 后下一轮生效）
-                tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-                continue;
-            }
-            tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
-            let now = hub_signature(hub.clone()).await;
-            if now == last {
-                continue;
-            }
-            let library_changed = now.library != last.library;
-            last = now;
-            // 平台侧或库变了：先让界面立刻看到最新状态
-            crate::app::events::emit("hub:changed", ());
-            if !library_changed || !auto_sync_enabled(&db).await {
-                continue;
-            }
-            let report = sync_now(hub.clone()).await;
-            if report.done() == 0 {
-                continue;
-            }
-            log::log(
-                Level::Info,
-                "hub",
-                format!("技能自动同步：{}", report.summary()),
-            );
-            // 同步刚写了平台目录：基线推到最新，免得下一轮把这次写入
-            // 当成新的外部改动再刷一遍
-            last = hub_signature(hub.clone()).await;
-            crate::app::events::emit("hub:changed", ());
-        }
-    });
-}
-
-/// 自动同步开关在 kv `hub.auto_sync`，缺省视为开；读失败也按开处理。
-async fn auto_sync_enabled(db: &Arc<Db>) -> bool {
-    let db = db.clone();
-    crate::app::runtime::blocking(move || {
-        db.kv_get("hub.auto_sync")
-            .ok()
-            .flatten()
-            .and_then(|v| serde_json::from_str::<bool>(&v).ok())
-            .unwrap_or(true)
-    })
-    .await
-    .unwrap_or(true)
-}
-
-async fn hub_signature(hub: Arc<crate::app::hub::Hub>) -> crate::app::hub::Signature {
-    crate::app::runtime::blocking(move || crate::app::hub::signature(&hub))
-        .await
-        .unwrap_or_default()
-}
-
-async fn sync_now(hub: Arc<crate::app::hub::Hub>) -> crate::app::hub::DeployReport {
-    crate::app::runtime::blocking(move || crate::app::hub::skills::sync_all(&hub))
-        .await
-        .unwrap_or_default()
 }
 
 /// 一次性去重回填：升级后的第一轮把存量行补进新口径（归一化标题/人员/逐源信息），
@@ -812,43 +661,6 @@ pub fn spawn_catalog_hot_sync(catalog: Arc<crate::app::catalog::Service>) {
                 }
                 Ok(None) => {}
                 Err(_) => {} // hot_sync 内部已落失败日志
-            }
-        }
-    });
-}
-
-/// ZCode 运行状态监测：每 5 秒看一次「客户端是否在跑 + 登录文件指纹」，
-/// 有变化才算状态、推 `zcode:state`。界面上的运行胶囊与「当前登录」靠它保持实时。
-///
-/// 与调度器任务（`zcode_quota`）各管一件事：这里只读本机文件，不打平台接口，
-/// 所以不进调度器——调度器的节奏是分钟级，状态胶囊要的是秒级。
-pub fn spawn_zcode_watch(db: Arc<Db>) {
-    crate::app::runtime::runtime().spawn(async move {
-        // 先等首屏稳定（与调度器同一口径），再取基线
-        tokio::time::sleep(std::time::Duration::from_secs(20)).await;
-        // 监测闭包要把它带进阻塞线程：包一层共享，循环里每轮借用同一份
-        let provider = std::sync::Arc::new(crate::app::providers::zcode::ZCodeProvider::new());
-        let mut last = crate::app::zcode::store::sample(&provider);
-        loop {
-            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-            let now = crate::app::zcode::store::sample(&provider);
-            if now == last {
-                continue;
-            }
-            last = now;
-            let read = db.clone();
-            let provider = provider.clone();
-            match crate::app::runtime::blocking(move || {
-                crate::app::zcode::store::state(&read, &provider)
-            })
-            .await
-            {
-                Ok(Ok(state)) => crate::app::events::emit("zcode:state", &state),
-                Ok(Err(e)) | Err(e) => log::log(
-                    Level::Warn,
-                    "zcode",
-                    format!("刷新 ZCode 运行现状失败：{}", e.message),
-                ),
             }
         }
     });

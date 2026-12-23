@@ -107,9 +107,9 @@ describe('页面开关', () => {
 
   it('返回新集合，不改动传入的快照', () => {
     const hidden = new Set(['logs']);
-    const next = withPageEnabled(hidden, 'hub', false);
+    const next = withPageEnabled(hidden, 'catalog', false);
     expect([...hidden]).toEqual(['logs']);
-    expect([...next]).toEqual(['logs', 'hub']);
+    expect([...next]).toEqual(['logs', 'catalog']);
   });
 });
 

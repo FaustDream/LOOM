@@ -21,24 +21,25 @@ const NOTES_KV: &str = "account.notes";
 /// 标签上限：超过就是标签体系出了问题，不是账号需要更多标签。
 const MAX_NOTE_CHARS: usize = 200;
 
-/// 归并重复行的影子标记前缀：`zcode.shadow:<iid>` 的值是它归并到的那条规范行。
-/// 带标记的行仍在表里、凭据不动，只是不再出现在 `list` 里（`zcode::store` 负责写）。
-pub(crate) const ZCODE_SHADOW_PREFIX: &str = "zcode.shadow:";
+/// 已移除的平台：历史数据原样留在库里（不删、不改），但不再出现在账号列表与自动任务里。
+fn is_retired_platform(platform: &str) -> bool {
+    matches!(platform, "zcode" | "qoder" | "qoder_intl")
+}
 
-/// 从 `accounts` 表读出**全部**账号（不解密凭据），含被归并隐藏的 ZCode 重复行。
-/// 只给需要看全量的地方用（归并、迁移校验）；界面与自动任务走 `list`。
+/// 从 `accounts` 表读出**全部**账号（不解密凭据），含已移除平台的历史行。
+/// 只给需要看全量的地方用；界面与自动任务走 `list`。
 pub fn list_all(db: &Db) -> Result<Vec<AccountView>> {
     db.read(|conn| {
         let mut stmt = conn.prepare(
             "SELECT iid, platform, platform_label, name, expires_at, source,
                     requires_checkin, secret_blob IS NOT NULL, sort_order,
-                    enabled, last_ok_at, last_fail_at, last_fail_kind
+                    last_ok_at, last_fail_at, last_fail_kind
              FROM accounts
              ORDER BY sort_order, iid",
         )?;
         // 列序：0 iid · 1 platform · 2 label · 3 name · 4 expires_at
         //      5 source · 6 requires_checkin · 7 has_secret · 8 sort_order
-        //      9 enabled · 10 last_ok_at · 11 last_fail_at · 12 last_fail_kind
+        //      9 last_ok_at · 10 last_fail_at · 11 last_fail_kind
         let rows = stmt.query_map([], |r| {
             Ok(AccountView {
                 iid: r.get(0)?,
@@ -52,10 +53,9 @@ pub fn list_all(db: &Db) -> Result<Vec<AccountView>> {
                 requires_checkin: r.get::<_, i64>(6)? != 0,
                 has_secret: r.get::<_, i64>(7)? != 0,
                 sort_order: r.get(8)?,
-                enabled: r.get::<_, i64>(9)? != 0,
-                last_ok_at: r.get(10)?,
-                last_fail_at: r.get(11)?,
-                last_fail_kind: r.get(12)?,
+                last_ok_at: r.get(9)?,
+                last_fail_at: r.get(10)?,
+                last_fail_kind: r.get(11)?,
                 checked_in: None,
                 checked_at: None,
                 balance: None,
@@ -68,7 +68,6 @@ pub fn list_all(db: &Db) -> Result<Vec<AccountView>> {
                 error: None,
                 login: None,
                 codebuddy: None,
-                zcode_quota: None,
             })
         })?;
         let mut out = Vec::new();
@@ -79,12 +78,11 @@ pub fn list_all(db: &Db) -> Result<Vec<AccountView>> {
     })
 }
 
-/// 账号库里**可见**的账号（不解密凭据）：被归并隐藏的 ZCode 重复行不在其中。
+/// 账号库里**可见**的账号（不解密凭据）：已移除平台的历史行不在其中。
 pub fn list(db: &Db) -> Result<Vec<AccountView>> {
-    let hidden = shadowed(db)?;
     let mut out: Vec<AccountView> = list_all(db)?
         .into_iter()
-        .filter(|row| row.platform != "zcode" || !hidden.contains(&row.iid))
+        .filter(|row| !is_retired_platform(&row.platform))
         .collect();
     // 别名与标签在 db.read 之外读：同一个读连接再加锁会自锁
     let aliases = alias_map(db);
@@ -96,14 +94,14 @@ pub fn list(db: &Db) -> Result<Vec<AccountView>> {
     Ok(out)
 }
 
-/// 单个账号的可见视图，口径与 `list` 完全一致（zcode 隐藏规则 + 别名/备注合并）。
+/// 单个账号的可见视图，口径与 `list` 完全一致（已移除平台过滤 + 别名/备注合并）。
 /// 用 `WHERE iid=?1` 只取目标行，给「推送一行账号」这类只需要单行的场景用；不解密凭据。
 pub fn one(db: &Db, iid: &str) -> Result<Option<AccountView>> {
     let row = db.read(|conn| {
         let mut stmt = conn.prepare(
             "SELECT iid, platform, platform_label, name, expires_at, source,
                     requires_checkin, secret_blob IS NOT NULL, sort_order,
-                    enabled, last_ok_at, last_fail_at, last_fail_kind
+                    last_ok_at, last_fail_at, last_fail_kind
              FROM accounts WHERE iid = ?1",
         )?;
         // 列序与 list_all 完全一致，避免两种取法长出不同的行
@@ -120,10 +118,9 @@ pub fn one(db: &Db, iid: &str) -> Result<Option<AccountView>> {
                 requires_checkin: r.get::<_, i64>(6)? != 0,
                 has_secret: r.get::<_, i64>(7)? != 0,
                 sort_order: r.get(8)?,
-                enabled: r.get::<_, i64>(9)? != 0,
-                last_ok_at: r.get(10)?,
-                last_fail_at: r.get(11)?,
-                last_fail_kind: r.get(12)?,
+                last_ok_at: r.get(9)?,
+                last_fail_at: r.get(10)?,
+                last_fail_kind: r.get(11)?,
                 checked_in: None,
                 checked_at: None,
                 balance: None,
@@ -136,7 +133,6 @@ pub fn one(db: &Db, iid: &str) -> Result<Option<AccountView>> {
                 error: None,
                 login: None,
                 codebuddy: None,
-                zcode_quota: None,
             })
         })?;
         let mut out = None;
@@ -149,8 +145,8 @@ pub fn one(db: &Db, iid: &str) -> Result<Option<AccountView>> {
     let Some(mut row) = row else {
         return Ok(None);
     };
-    // 与 list 同一条隐藏规则：带影子标记的 zcode 行不可见
-    if row.platform == "zcode" && shadowed(db)?.contains(&row.iid) {
+    // 与 list 同一条过滤规则：已移除平台的历史行不可见
+    if is_retired_platform(&row.platform) {
         return Ok(None);
     }
     // 别名与备注在 db.read 之外读：同一个读连接再加锁会自锁
@@ -159,46 +155,6 @@ pub fn one(db: &Db, iid: &str) -> Result<Option<AccountView>> {
     row.alias = aliases.get(&row.iid).cloned();
     row.note = notes.get(&row.iid).cloned();
     Ok(Some(row))
-}
-
-/// 带影子标记的 ZCode 行。
-pub(crate) fn shadowed(db: &Db) -> Result<std::collections::HashSet<String>> {
-    // 上界取「前缀末字符加一」：标记键是 `zcode.shadow:zcode:…`，冒号后面跟的是 `z`，
-    // 拿 `zcode.shadow:;` 当上界反而比所有标记都小，一个都扫不到
-    let upper = format!("{};", &ZCODE_SHADOW_PREFIX[..ZCODE_SHADOW_PREFIX.len() - 1]);
-    let keys: Vec<String> = db
-        .read(|conn| {
-            let mut stmt = conn.prepare(
-                "SELECT key FROM kv WHERE key >= ?1 AND key < ?2 ORDER BY key",
-            )?;
-            let rows = stmt.query_map(
-                rusqlite::params![ZCODE_SHADOW_PREFIX, upper],
-                |r| r.get::<_, String>(0),
-            )?;
-            let mut out = Vec::new();
-            for row in rows {
-                out.push(row?);
-            }
-            Ok(out)
-        })?;
-    Ok(keys
-        .iter()
-        .filter_map(|key| key.strip_prefix(ZCODE_SHADOW_PREFIX))
-        .map(str::to_string)
-        .collect())
-}
-
-/// 某一行的最后更新时刻（归并挑规范行时比较新旧用）。
-pub(crate) fn updated_at(db: &Db, iid: &str) -> Result<Option<i64>> {
-    db.read(|conn| {
-        Ok(conn
-            .query_row(
-                "SELECT updated_at FROM accounts WHERE iid = ?1",
-                [iid],
-                |r| r.get(0),
-            )
-            .optional()?)
-    })
 }
 
 fn alias_map(db: &Db) -> BTreeMap<String, String> {
@@ -387,17 +343,6 @@ pub(crate) fn save_scanned(
     })
 }
 
-/// 启用/停用账号。停用只影响自动任务，手动单账号操作仍可执行。
-pub fn set_enabled(db: &Db, iid: &str, enabled: bool) -> Result<bool> {
-    db.write(|conn| {
-        let changed = conn.execute(
-            "UPDATE accounts SET enabled = ?2 WHERE iid = ?1",
-            rusqlite::params![iid, if enabled { 1 } else { 0 }],
-        )?;
-        Ok(changed > 0)
-    })
-}
-
 /// 最近一次拉取成功：清空失败标记，刷新成功时刻。
 pub fn note_health_ok(db: &Db, iid: &str, now_ms: i64) -> Result<()> {
     db.write(|conn| {
@@ -566,17 +511,17 @@ mod tests {
     #[test]
     fn upsert_keeps_secret_and_created_at() {
         let (_dir, db) = setup();
-        upsert_identity(&db, &identity("qoder:1", "旧"), 1000).unwrap();
-        set_secret(&db, "qoder:1", b"tok", Some(9_999)).unwrap();
+        upsert_identity(&db, &identity("workbuddy:1", "旧"), 1000).unwrap();
+        set_secret(&db, "workbuddy:1", b"tok", Some(9_999)).unwrap();
 
-        upsert_identity(&db, &identity("qoder:1", "新"), 2000).unwrap();
+        upsert_identity(&db, &identity("workbuddy:1", "新"), 2000).unwrap();
 
         let view = list(&db).unwrap().remove(0);
         assert_eq!(view.name, "新");
         assert!(view.has_secret, "重扫不得清掉已有凭据");
         assert_eq!(view.expires_at, Some(9_999));
         assert_eq!(
-            secret_of(&db, "qoder:1").unwrap().as_deref(),
+            secret_of(&db, "workbuddy:1").unwrap().as_deref(),
             Some(&b"tok"[..])
         );
     }
@@ -610,17 +555,17 @@ mod tests {
     #[test]
     fn alias_persists_and_survives_rescan() {
         let (_dir, db) = setup();
-        upsert_identity(&db, &identity("qoder:1", "旧昵称"), 1).unwrap();
+        upsert_identity(&db, &identity("workbuddy:1", "旧昵称"), 1).unwrap();
 
-        assert_eq!(set_alias(&db, "qoder:1", "  工作号  ").unwrap(), "工作号");
+        assert_eq!(set_alias(&db, "workbuddy:1", "  工作号  ").unwrap(), "工作号");
         // 重扫只更新身份字段：平台昵称变了，手工别名不能被冲掉
-        upsert_identity(&db, &identity("qoder:1", "平台新昵称"), 2).unwrap();
+        upsert_identity(&db, &identity("workbuddy:1", "平台新昵称"), 2).unwrap();
         let row = list(&db).unwrap().remove(0);
         assert_eq!(row.name, "平台新昵称");
         assert_eq!(row.alias.as_deref(), Some("工作号"));
         assert_eq!(row.display_name(), "工作号");
 
-        set_alias(&db, "qoder:1", "").unwrap();
+        set_alias(&db, "workbuddy:1", "").unwrap();
         let row = list(&db).unwrap().remove(0);
         assert!(row.alias.is_none(), "空字符串表示恢复平台昵称");
         assert_eq!(row.display_name(), "平台新昵称");
@@ -629,10 +574,10 @@ mod tests {
     #[test]
     fn alias_rejects_unknown_account_and_long_text() {
         let (_dir, db) = setup();
-        assert!(set_alias(&db, "qoder:none", "别名").is_err());
-        upsert_identity(&db, &identity("qoder:1", "A"), 1).unwrap();
+        assert!(set_alias(&db, "workbuddy:none", "别名").is_err());
+        upsert_identity(&db, &identity("workbuddy:1", "A"), 1).unwrap();
         let long = "名".repeat(41);
-        assert!(set_alias(&db, "qoder:1", &long).is_err());
+        assert!(set_alias(&db, "workbuddy:1", &long).is_err());
     }
 
     #[test]

@@ -7,9 +7,9 @@
 # AI Manager
 
 **你有三个 AI 编程客户端，每天在它们的登录态之间来回切。**
-这个工具把切换、签到、会话、技能收进一个浏览器页面。
+这个工具把切换、签到、会话收进一个浏览器页面。
 
-Windows · 本机后端 + 浏览器界面 · 多账号登录态切换 · 每日签到与积分 · 本地会话库 · 技能与 MCP 分发
+Windows · 本机后端 + 浏览器界面 · 多账号登录态切换 · 每日签到与积分 · 本地会话库
 
 [![CI](https://github.com/FaustDream/AI-Manager/actions/workflows/ci.yml/badge.svg)](https://github.com/FaustDream/AI-Manager/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/FaustDream/AI-Manager?style=flat-square)](https://github.com/FaustDream/AI-Manager/releases)
@@ -24,9 +24,9 @@ Windows · 本机后端 + 浏览器界面 · 多账号登录态切换 · 每日�
 
 ## 为什么需要它
 
-Qoder、WorkBuddy、Trae、ZCode 各有一套登录态，各存一份凭据，各自要签到。账号一多，切换就成了体力活：翻客户端、找账号、重新登录、忘签一天断掉连续记录。
+WorkBuddy、Trae 各有一套登录态，各存一份凭据，各自要签到。账号一多，切换就成了体力活：翻客户端、找账号、重新登录、忘签一天断掉连续记录。
 
-AI Manager 把这些收进一个页面：扫出本机所有已登录账号，一键切过去；签到与积分自动记账；会话库统一浏览、删除与恢复；技能和 MCP 一次导入、分发到多个客户端。
+AI Manager 把这些收进一个页面：扫出本机所有已登录账号，一键切过去；签到与积分自动记账；会话库统一浏览、删除与恢复。
 
 2.0.26 起界面在浏览器里：本机后端在 `127.0.0.1` 上同时托管页面与接口，凭据不出本机。没有桌面窗口、托盘图标和开机自启。
 
@@ -36,7 +36,6 @@ AI Manager 把这些收进一个页面：扫出本机所有已登录账号，一
 | --- | --- |
 | 账号中心 | 扫描本机账号、一键切换登录态、每日签到、积分台账 |
 | 会话 | 本地会话库浏览与预览、删除进回收站、可恢复 |
-| 技能 MCP | 技能与 MCP 导入、分发到各客户端、移除进回收站、官方技能收录 |
 | 日志 | 执行动作与运行日志双视图、按日期回看、导出 |
 | 设置 | 主题、桌面通知、定时任务、空间与回收站 |
 
@@ -48,19 +47,11 @@ AI Manager 把这些收进一个页面：扫出本机所有已登录账号，一
   <img src="assets/02-sessions.png" width="100%" alt="会话库：跨平台会话统一浏览，可预览、删除与恢复">
 </p>
 
-技能 MCP：导入一次，按平台分发，矩阵里一眼看出哪些平台还缺。
-
-<p align="center">
-  <img src="assets/03-hub.png" width="100%" alt="技能 MCP：技能库与各平台部署状态矩阵">
-</p>
-
 ## 支持平台
 
 | 平台 | 账号切换 | 会话库 |
 | --- | --- | --- |
-| Qoder（国内版 / 国际版） | 支持 | 支持 |
 | WorkBuddy（国内版 / 国际版） | 支持 | 支持 |
-| ZCode | 支持 | 支持 |
 | 豆包（个人版） | 不支持（粘贴 Cookie 添加） | — |
 | Trae | 不支持 | — |
 
@@ -132,10 +123,9 @@ cargo test --lib --tests --features ts
 全部数据都在 exe 同级的 `data/` 目录，不上传任何地方：
 
 ```text
-data/app.db      账号、签到、积分、会话索引、技能与 MCP（SQLite）
+data/app.db      账号、签到、积分、会话索引（SQLite）
 data/logs/       运行日志
 data/backups/    写客户端配置前的自动备份
-data/skills/     技能库
 data/trash/      移除项的回收站
 ```
 

@@ -1,7 +1,7 @@
 //! 切换登录的编排层：取账号 → 解凭据 → 交给平台实现 → 汇报结果。
 //!
-//! **这一层不碰客户端文件**。写入面是各家自己的事（Qoder 重封信封、WorkBuddy 换档案、
-//! ZCode 整份 JSON），编排层只保证两件事：
+//! **这一层不碰客户端文件**。写入面是各家自己的事（WorkBuddy 换档案），
+//! 编排层只保证两件事：
 //!   1. 读凭据**只读一个账号**（`repo::secret_of`），不批量解；
 //!   2. 写客户端之前先把它关掉——写一半被客户端抢回去比不做更糟。
 
@@ -335,9 +335,9 @@ pub fn current_iids() -> Vec<String> {
 /// 切换能力预检：这个账号能不能被切到客户端。判据与 `providers::switch` 各家
 /// 自己的卫语句一致，但提前到**关客户端之前**执行——WorkBuddy 的档案只能来自
 /// 客户端登录（Chromium 会话 + 服务端签发的 sessionState），网页登录造不出来。
-fn precheck_switch(iid: &str, cred: &Credential) -> Result<()> {
+fn precheck_switch(iid: &str, _cred: &Credential) -> Result<()> {
     // 支持范围由能力表统一裁决（设置页「切换账号」一列的可用性就是它）：
-    // 只对 WorkBuddy（含 CodeBuddy 系）与 ZCode 开放。放在最前面是为了在**关客户端之前**
+    // 只对 WorkBuddy（含 CodeBuddy 系）开放。放在最前面是为了在**关客户端之前**
     // 就拒绝——先关掉软件再报「不支持」，用户只会白丢一次登录态。
     let platform = crate::app::features::platform_of_iid(iid);
     if !crate::app::features::available(platform, crate::app::features::SWITCH) {
@@ -347,7 +347,7 @@ fn precheck_switch(iid: &str, cred: &Credential) -> Result<()> {
         return Err(AppError::new(
             ErrorKind::Unsupported,
             format!(
-                "{label} 不提供切换登录：目前只支持 WorkBuddy（含 CodeBuddy 系）与 ZCode。\
+                "{label} 不提供切换登录：目前只支持 WorkBuddy（含 CodeBuddy 系）。\
                  请在那个客户端里手动换号。"
             ),
         ));
@@ -372,17 +372,6 @@ fn precheck_switch(iid: &str, cred: &Credential) -> Result<()> {
                      与调用接口，只是写不回客户端；要切换，请在客户端里登录一次该账号\
                      （账号中心 → 添加账号 → 选 WorkBuddy → \
                      「启动客户端重新登录」），登录后点「我已登录，刷新凭据」保存档案。",
-                ))
-            }
-        }
-        // ZCode 写回的是整份客户端凭据包，没带包就无从写起
-        "zcode" => {
-            if cred.meta_json("credentials").is_some() {
-                Ok(())
-            } else {
-                Err(AppError::new(
-                    ErrorKind::Invalid,
-                    "这个账号没有保存客户端凭据包，无法切换登录态",
                 ))
             }
         }
@@ -441,7 +430,7 @@ mod tests {
     fn unknown_account_is_an_invalid_error() {
         let dir = tempfile::TempDir::new().unwrap();
         let db = Db::open_at(&dir.path().join("app.db")).unwrap();
-        let err = switch(&db, &roots(&dir), "qoder:none").unwrap_err();
+        let err = switch(&db, &roots(&dir), "workbuddy:none").unwrap_err();
         assert!(matches!(err.kind, crate::app::error::ErrorKind::Invalid));
     }
 
@@ -458,9 +447,9 @@ mod tests {
     fn corrupt_secret_is_reported_not_panicked() {
         let dir = tempfile::TempDir::new().unwrap();
         let db = Db::open_at(&dir.path().join("app.db")).unwrap();
-        seed(&db, "qoder:u1");
-        repo::set_secret(&db, "qoder:u1", b"not-json", None).unwrap();
-        let err = switch(&db, &roots(&dir), "qoder:u1").unwrap_err();
+        seed(&db, "workbuddy:u1");
+        repo::set_secret(&db, "workbuddy:u1", b"not-json", None).unwrap();
+        let err = switch(&db, &roots(&dir), "workbuddy:u1").unwrap_err();
         assert!(matches!(err.kind, crate::app::error::ErrorKind::Invalid));
     }
 
@@ -484,8 +473,7 @@ mod tests {
         assert!(!is_current(&db, "trae:u1").unwrap());
     }
 
-    /// 预检要在**关客户端之前**拦下切不了的账号：workbuddy 无档案、zcode 缺凭据包，
-    /// 网页登录凭据都过不了预检
+    /// 预检要在**关客户端之前**拦下切不了的账号：workbuddy 无档案过不了预检
     #[test]
     fn precheck_refuses_web_login_credential_shapes() {
         let plain = Credential {
@@ -494,10 +482,9 @@ mod tests {
         };
         // CI / 干净机器上不存在 workbuddy 档案目录，必然 Err
         assert!(precheck_switch("workbuddy:someone", &plain).is_err());
-        assert!(precheck_switch("zcode:a", &plain).is_err());
     }
 
-    /// 切换只对 WorkBuddy（含 CodeBuddy 系）与 ZCode 开放：范围外的平台在预检就拒绝，
+    /// 切换只对 WorkBuddy（含 CodeBuddy 系）开放：范围外的平台在预检就拒绝，
     /// 且必须是 `unsupported`——界面据此说「平台限制」，而不是「参数不对」。
     #[test]
     fn platforms_outside_the_switch_scope_are_unsupported() {
@@ -506,7 +493,7 @@ mod tests {
             refresh_token: "r".into(),
             ..Default::default()
         };
-        for iid in ["qoder:a", "qoder_intl:a", "trae:a", "doubao:a"] {
+        for iid in ["trae:a", "doubao:a", "ima:a"] {
             let err = precheck_switch(iid, &complete).unwrap_err();
             assert!(
                 matches!(err.kind, crate::app::error::ErrorKind::Unsupported),

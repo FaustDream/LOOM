@@ -252,7 +252,7 @@ fn sync_with_filtered(
         }
 
         if expires_at <= now {
-            // 云端刚确认过这份凭据有效：本地这个时间只是访问令牌的（Qoder 每天顺延），
+            // 云端刚确认过这份凭据有效：本地这个时间只是访问令牌的，
             // 不该把账号判成过期，按临期提醒即可
             if cloud_valid {
                 report.expiring += 1;
@@ -320,10 +320,10 @@ mod tests {
     #[test]
     fn backfills_expiry_from_the_credential_package() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a", None);
+        seed(&db, "workbuddy:a", None);
         repo::set_secret(
             &db,
-            "qoder:a",
+            "workbuddy:a",
             &secret_with_expiry("2099-01-01T00:00:00Z"),
             None,
         )
@@ -342,10 +342,10 @@ mod tests {
     #[test]
     fn stale_expiry_is_corrected_to_the_credential_value() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a", Some(1_000));
+        seed(&db, "workbuddy:a", Some(1_000));
         repo::set_secret(
             &db,
-            "qoder:a",
+            "workbuddy:a",
             &secret_with_expiry("2099-01-01T00:00:00Z"),
             None,
         )
@@ -360,10 +360,10 @@ mod tests {
     #[test]
     fn second_refresh_writes_nothing_when_already_in_sync() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a", None);
+        seed(&db, "workbuddy:a", None);
         repo::set_secret(
             &db,
-            "qoder:a",
+            "workbuddy:a",
             &secret_with_expiry("2099-01-01T00:00:00Z"),
             None,
         )
@@ -378,25 +378,13 @@ mod tests {
     }
 
     #[test]
-    fn status_refresh_skips_disabled_accounts() {
-        let (_dir, db) = setup();
-        seed(&db, "qoder:a", None);
-        seed(&db, "qoder:b", None);
-        repo::set_enabled(&db, "qoder:a", false).unwrap();
-
-        let report = sync_with_filtered(&db, &no_cloud, Some("status")).unwrap();
-
-        assert_eq!(report.total, 1, "总停用的账号不该进入自动状态刷新");
-    }
-
-    #[test]
     fn accounts_without_secret_are_counted_not_failed() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a", None);
-        seed(&db, "qoder:b", None);
+        seed(&db, "workbuddy:a", None);
+        seed(&db, "workbuddy:b", None);
         repo::set_secret(
             &db,
-            "qoder:a",
+            "workbuddy:a",
             &secret_with_expiry("2099-01-01T00:00:00Z"),
             None,
         )
@@ -413,12 +401,12 @@ mod tests {
     #[test]
     fn corrupt_secret_is_reported_and_does_not_stop_the_batch() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:bad", None);
-        seed(&db, "qoder:good", None);
-        repo::set_secret(&db, "qoder:bad", b"not-json", None).unwrap();
+        seed(&db, "workbuddy:bad", None);
+        seed(&db, "workbuddy:good", None);
+        repo::set_secret(&db, "workbuddy:bad", b"not-json", None).unwrap();
         repo::set_secret(
             &db,
-            "qoder:good",
+            "workbuddy:good",
             &secret_with_expiry("2099-01-01T00:00:00Z"),
             None,
         )
@@ -433,21 +421,21 @@ mod tests {
     #[test]
     fn expired_and_expiring_are_counted_from_the_credential() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:old", None);
-        seed(&db, "qoder:soon", None);
-        seed(&db, "qoder:fresh", None);
+        seed(&db, "workbuddy:old", None);
+        seed(&db, "workbuddy:soon", None);
+        seed(&db, "workbuddy:fresh", None);
         repo::set_secret(
             &db,
-            "qoder:old",
+            "workbuddy:old",
             &secret_with_expiry("2000-01-01T00:00:00Z"),
             None,
         )
         .unwrap();
         let soon = crate::app::accounts::credential::iso_from_ms(now_ms() + DAY_MS);
-        repo::set_secret(&db, "qoder:soon", &secret_with_expiry(&soon), None).unwrap();
+        repo::set_secret(&db, "workbuddy:soon", &secret_with_expiry(&soon), None).unwrap();
         repo::set_secret(
             &db,
-            "qoder:fresh",
+            "workbuddy:fresh",
             &secret_with_expiry("2099-01-01T00:00:00Z"),
             None,
         )
@@ -463,9 +451,9 @@ mod tests {
     #[test]
     fn unknown_expiry_is_left_alone() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a", Some(5_000));
+        seed(&db, "workbuddy:a", Some(5_000));
         // 凭据包没有 expires_at（空串表示「不知道」）
-        repo::set_secret(&db, "qoder:a", &secret_with_expiry(""), None).unwrap();
+        repo::set_secret(&db, "workbuddy:a", &secret_with_expiry(""), None).unwrap();
 
         let report = sync_with(&db, &no_cloud).unwrap();
 
@@ -481,10 +469,10 @@ mod tests {
     #[test]
     fn cloud_valid_overrides_a_past_local_expiry() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a", None);
+        seed(&db, "workbuddy:a", None);
         repo::set_secret(
             &db,
-            "qoder:a",
+            "workbuddy:a",
             &secret_with_expiry("2000-01-01T00:00:00Z"),
             None,
         )
@@ -536,9 +524,9 @@ mod tests {
     #[test]
     fn cloud_expired_records_a_failure_mark() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a", None);
+        seed(&db, "workbuddy:a", None);
         // 凭据包没有到期时间 = 本地给不出可用期，才会去问云端
-        repo::set_secret(&db, "qoder:a", &secret_with_expiry(""), None).unwrap();
+        repo::set_secret(&db, "workbuddy:a", &secret_with_expiry(""), None).unwrap();
 
         let report = sync_with(&db, &|_, _| CloudVerdict::Expired {
             reason: "401".into(),
@@ -554,10 +542,10 @@ mod tests {
     #[test]
     fn cloud_unavailable_is_counted_as_fallback() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a", None);
+        seed(&db, "workbuddy:a", None);
         repo::set_secret(
             &db,
-            "qoder:a",
+            "workbuddy:a",
             &secret_with_expiry("2000-01-01T00:00:00Z"),
             None,
         )
@@ -574,10 +562,10 @@ mod tests {
     #[test]
     fn valid_accounts_do_not_hit_the_cloud() {
         let (_dir, db) = setup();
-        seed(&db, "qoder:a", None);
+        seed(&db, "workbuddy:a", None);
         repo::set_secret(
             &db,
-            "qoder:a",
+            "workbuddy:a",
             &secret_with_expiry("2099-01-01T00:00:00Z"),
             None,
         )

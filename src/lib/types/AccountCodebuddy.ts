@@ -8,4 +8,4 @@ export type AccountCodebuddy = {
 /**
  * CodeBuddy 侧的账号标识（与票据里的 uid 相同）
  */
-id: string, ide: CodebuddyEnd, plugin: CodebuddyEnd, };
+id: string, ide: CodebuddyEnd, };

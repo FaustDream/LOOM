@@ -16,14 +16,12 @@ pub mod clock;
 pub mod config;
 pub mod config_history;
 pub mod db;
-pub mod dida;
 pub mod downloader;
 pub mod error;
 pub mod events;
 pub mod features;
 pub mod fsx;
 pub mod health;
-pub mod hub;
 pub mod log;
 pub mod maintenance;
 pub mod model_quota;
@@ -31,6 +29,10 @@ pub mod net;
 pub mod orders;
 pub mod paths;
 pub mod platform;
+#[cfg(windows)]
+pub mod process;
+#[cfg(not(windows))]
+#[path = "process_unix.rs"]
 pub mod process;
 pub mod products;
 pub mod progress;
@@ -45,4 +47,3 @@ pub mod task_registry;
 pub mod timeutil;
 pub mod update;
 pub mod usage;
-pub mod zcode;

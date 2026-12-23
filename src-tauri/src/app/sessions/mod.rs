@@ -94,7 +94,7 @@ impl SessionScanReport {
 
 /// 这条来源属不属于 WorkBuddy 系：本体国内 / 国际版 + CodeBuddy IDE / IDEA 插件。
 ///
-/// 只有这一系的读取失败算告警。其余平台（Trae / Qoder / 豆包 / ZCode）在本工具里
+/// 只有这一系的读取失败算告警。其余平台（Trae / 豆包）在本工具里
 /// 是按各自平台支持的能干多少干多少，目录没装或正被客户端写入都是常态，
 /// 不该每 5 分钟把整轮扫描标成失败。
 fn is_wb_family(key: &str) -> bool {
@@ -163,12 +163,12 @@ impl Service {
                 if is_wb_family(&info.key) {
                     report.errors.append(&mut local_errors);
                 } else {
-                    // Trae / Qoder / 豆包这些平台：目录没装、库正被客户端写入都是常态，
+                    // Trae / 豆包这些平台：目录没装、库正被客户端写入都是常态，
                     // 算进「来源报错」会让每一轮扫描都红一次。明细仍留痕（debug，不打扰）。
                     other_notes.append(&mut local_errors);
                 }
                 // 读取失败且没有解析出任何行：保留上次索引，也不落指纹，下一轮继续重试。
-                // 否则 Trae 加密库 / Qoder 库被锁时会把整源列表清空。
+                // 否则 Trae 加密库被锁时会把整源列表清空。
                 if rows.is_empty() && read_failed {
                     continue;
                 }
@@ -424,7 +424,7 @@ fn account_names(db: &Db) -> Vec<(String, String, String)> {
 }
 
 /// 会话行的账号列取值是客户端里的 uid；账号库里的 iid 是 `平台:uid`（国际版带 `@intl`）。
-/// 匹配不上（Qoder / ZCode / Trae 的库根本没有账号字段）就显示「本机」。
+/// 匹配不上（Trae 的库根本没有账号字段）就显示「本机」。
 fn account_label(uid: &str, names: &[(String, String, String)]) -> String {
     if uid.is_empty() {
         return "本机".into();

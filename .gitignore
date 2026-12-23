@@ -1,5 +1,8 @@
 data/
 
+# 独立签到服务项目（自带 git 仓库，父项目忽略）
+checkin-server/
+
 # 外部调研用的参考项目（只读学习，不入库、不上传）
 reference-projects/
 

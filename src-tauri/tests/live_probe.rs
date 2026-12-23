@@ -101,10 +101,7 @@ async fn probe_network() {
     use ai_manager::app::net::Http;
     let http = RealHttp::new();
     for url in [
-        "https://openapi.qoder.sh/api/v2/quota/usage",
-        "https://qoder.com/",
         "https://www.workbuddy.ai/",
-        "https://openapi.qoder.com.cn/",
     ] {
         match http.get(url).await {
             Ok(resp) => println!("- {url} → HTTP {}", resp.status),
@@ -112,106 +109,6 @@ async fn probe_network() {
         }
     }
 }
-
-/// ZCode 领取活动探针：只读 `billing/preview` 与 `marketing/touch`，
-/// 打印每个 ZCode 账号解析出的套餐（不领取、不碰验证码）。
-///
-/// ```text
-/// cargo test --test live_probe probe_zcode_plans -- --ignored --nocapture
-/// ```
-#[tokio::test]
-#[ignore = "打真实接口，手动执行"]
-async fn probe_zcode_plans() {
-    let db = Arc::new(Db::open().expect("打开真实账号库"));
-    let accounts = repo::list(&db).expect("读账号表");
-    let service = Service::new(db.clone(), Arc::new(RealHttp::new()), Arc::new(SystemClock));
-    let mut zcode = 0;
-    for a in accounts.iter().filter(|a| a.platform == "zcode") {
-        zcode += 1;
-        match service.zcode_claimable(&a.iid).await {
-            Ok(plans) => {
-                println!("- {} → {} 个可领套餐", a.display_name(), plans.len());
-                for p in &plans {
-                    println!(
-                        "    {} | {} | {} | 生效 {}",
-                        p.plan_id,
-                        p.name,
-                        if p.grants.is_empty() {
-                            "（无 Token 明细）".to_string()
-                        } else {
-                            p.grants.join("；")
-                        },
-                        p.effective_at
-                    );
-                }
-            }
-            Err(e) => println!("- {} → 失败：{}", a.display_name(), e.message),
-        }
-    }
-    if zcode == 0 {
-        println!("库里没有 ZCode 账号");
-    }
-}
-
-/// ZCode 活动接口**原始结构**探针：打印 `billing/preview` 的 JSON 片段。
-/// 列表为空时先跑这个——平台换字段和「真没活动」在解析后长得一模一样。
-///
-/// ```text
-/// cargo test --test live_probe probe_zcode_preview -- --ignored --nocapture
-/// ```
-#[tokio::test]
-#[ignore = "打真实接口，手动执行"]
-async fn probe_zcode_preview() {
-    use ai_manager::app::accounts::credential::Credential;
-    use ai_manager::app::accounts::repo as acc_repo;
-    use ai_manager::app::providers::zclaim;
-
-    let db = Arc::new(Db::open().expect("打开真实账号库"));
-    let accounts = repo::list(&db).expect("读账号表");
-    let http = RealHttp::new();
-    for a in accounts.iter().filter(|a| a.platform == "zcode") {
-        let Some(bytes) = acc_repo::secret_of(&db, &a.iid).expect("读凭据") else {
-            println!("- {}：没有凭据", a.display_name());
-            continue;
-        };
-        let cred = Credential::parse(&bytes).expect("解析凭据包");
-        // 活动按客户端版本分级下发：官方能领、这里为空时，先排除「版本太低」
-        for version in ["3.16.3"] {
-            match zclaim::preview_payload_with(&cred, &http, None, version).await {
-                Ok(data) => {
-                    let text = data.to_string();
-                    let shown: String = text.chars().take(600).collect();
-                    println!(
-                        "- {} preview v{version}：{} 字符\n  {shown}",
-                        a.display_name(),
-                        text.chars().count()
-                    );
-                }
-                Err(e) => println!(
-                    "- {} preview v{version}：失败 {}",
-                    a.display_name(),
-                    e.message
-                ),
-            }
-            // 接口限流很紧，换通道前先停一下
-            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-            match zclaim::marketing_payload(&cred, &http, None, 0).await {
-                Ok(data) => {
-                    let text = data.to_string();
-                    let shown: String = text.chars().take(1200).collect();
-                    println!(
-                        "- {} marketing seq=0：{} 字符\n  {shown}",
-                        a.display_name(),
-                        text.chars().count()
-                    );
-                }
-                Err(e) => println!("- {} marketing：失败 {}", a.display_name(), e.message),
-            }
-            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        }
-    }
-}
-
 /// 猫猫旅行状态探针：打印每个 WorkBuddy 国内版账号的**实时**旅行状态。
 /// 定时任务「什么都不做」时不留日志，只能靠这个看它当时到底卡在哪个状态。
 ///
@@ -511,7 +408,7 @@ async fn probe_sessions() {
         .page(ai_manager::app::sessions::Filter::default(), None, 500)
         .await
         .expect("读全量用于挑样本");
-    for target in ["workbuddy", "codebuddy", "qoder", "zcode", "trae"] {
+    for target in ["workbuddy", "codebuddy", "trae"] {
         let Some(row) = all
             .items
             .iter()
@@ -691,57 +588,6 @@ fn truncate(text: &str, max: usize) -> String {
         text.chars().count()
     )
 }
-
-/// 技能与 MCP 的真机只读核对：库里有什么、各平台配置里有什么。
-/// 只打印名字与命令，**不打印 env**（里面可能有令牌）。
-#[tokio::test]
-#[ignore = "读真实客户端配置，手动执行"]
-async fn probe_hub() {
-    use ai_manager::app::hub::{self, Hub};
-
-    let hub = Hub::system();
-    let snapshot = hub::snapshot(&hub);
-    println!(
-        "\n技能 {} 个 · MCP {} 条 · 平台 {}",
-        snapshot.skills.len(),
-        snapshot.mcp.len(),
-        snapshot.targets.len()
-    );
-    for row in &snapshot.targets {
-        println!(
-            "  {:<26} 技能 {:>2} · MCP {:>2}  {}",
-            row.label, row.skills, row.mcp, row.mcp_file
-        );
-    }
-    for skill in &snapshot.skills {
-        let deployed: Vec<&str> = skill
-            .states
-            .iter()
-            .filter(|(_, state)| *state == "synced")
-            .map(|(key, _)| key.as_str())
-            .collect();
-        println!(
-            "  技能 {:<24} {:<6} 已部署：{}",
-            skill.name,
-            if skill.valid { "有效" } else { "无效" },
-            deployed.join(",")
-        );
-    }
-    for item in &snapshot.mcp {
-        println!(
-            "  MCP  {:<24} 命令 {:<12} 已写入 {} {}",
-            item.name,
-            item.command,
-            item.targets.join(","),
-            if item.foreign {
-                "（含别人的同名条目）"
-            } else {
-                ""
-            }
-        );
-    }
-}
-
 /// 切换预检的真机逐层核对：每个账号按 `switchable_iids` 同一套判据打印中间结果，
 /// 定位「切换按钮为什么是灰的」到底是哪一层挡的（凭据 / 能力表 / 档案）。
 ///
@@ -789,7 +635,6 @@ async fn probe_switch_precheck() {
                 WorkBuddyProvider::new(key == "workbuddy_intl")
                     .pack_ready(uid_of(&a.iid)),
             ),
-            "zcode" => Some(cred.meta_json("credentials").is_some()),
             _ => None,
         };
         let in_set = switchable.contains(&a.iid);
@@ -833,124 +678,4 @@ async fn probe_pack_dirs() {
     println!("  session 目录 = {}", manual.join("app/session").is_dir());
     println!("  auth.info    = {}", manual.join("auth.info").is_file());
     println!("  pack_ready   = {}", intl.pack_ready(uid));
-}
-
-
-/// ZCode 余额链路**抓包**探针：按生产顺序逐 token 重放三个额度接口，
-/// 打印 HTTP 状态与原始响应（令牌脱敏）。用于诊断「获取不到余额」卡在哪一层。
-///
-/// ```text
-/// cargo test --test live_probe probe_zcode_quota_capture -- --ignored --nocapture
-/// ```
-#[tokio::test]
-#[ignore = "打真实接口，手动执行"]
-async fn probe_zcode_quota_capture() {
-    use ai_manager::app::accounts::credential::Credential;
-    use ai_manager::app::accounts::repo as acc_repo;
-    use ai_manager::app::net::HttpRequest;
-    use ai_manager::app::providers::zcode::{
-        request_id, BALANCE_URL, LIMIT_URL, SUBSCRIPTION_URL, ZCodeProvider,
-    };
-
-    let db = Arc::new(Db::open().expect("打开真实账号库"));
-    let accounts = repo::list(&db).expect("读账号表");
-    let http = RealHttp::new();
-    for a in accounts.iter().filter(|a| a.platform == "zcode") {
-        let Some(bytes) = acc_repo::secret_of(&db, &a.iid).expect("读凭据") else {
-            println!("- {}：没有凭据", a.display_name());
-            continue;
-        };
-        let cred = Credential::parse(&bytes).expect("解析凭据包");
-        println!("\n=== {} ({}) ===", a.display_name(), a.iid);
-        println!(
-            "meta.provider = {:?} · meta.device_mid = {:?}",
-            cred.meta_str("provider"),
-            cred.meta_str("device_mid")
-        );
-        let tokens: Vec<String> = ZCodeProvider::candidate_tokens(&cred);
-        println!("候选 token {} 个：", tokens.len());
-        for (index, token) in tokens.iter().enumerate() {
-            let head: String = token.chars().take(10).collect();
-            let kind = if token.contains('.') && token.starts_with("ey") { "JWT" } else { "opaque" };
-            println!("  [{index}] {}…（{} 字符，{}）", head, token.chars().count(), kind);
-        }
-        for (index, token) in tokens.iter().enumerate() {
-            println!("\n--- token [{index}] ---");
-            for (name, url, headers) in [
-                ("bigmodel quota/limit", LIMIT_URL.to_string(), Provider::bigmodel_headers(&cred, token)),
-                ("bigmodel subscription", SUBSCRIPTION_URL.to_string(), Provider::bigmodel_headers(&cred, token)),
-                ("zai billing/balance", format!("{BALANCE_URL}?app_version=3.16.3"), Provider::zai_headers(&cred, token, None)),
-            ] {
-                let mut headers = headers;
-                headers.push(("x-request-id".into(), request_id()));
-                let req = HttpRequest::get(url).headers(&headers);
-                match http.send(req).await {
-                    Ok(resp) => {
-                        let body = redact(&resp.body, token);
-                        let shown: String = body.chars().take(if name.contains("balance") { 8000 } else { 400 }).collect();
-                        println!(
-                            "  {name} → HTTP {}\n    {}",
-                            resp.status,
-                            shown
-                        );
-                    }
-                    Err(e) => println!("  {name} → 请求失败：{}", e.message),
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-            }
-        }
-    }
-}
-
-use ai_manager::app::providers::zcode::ZCodeProvider as Provider;
-
-/// ZCode 任意端点**返回数据**抓包：静态挖掘（app.asar）拿到端点清单后，
-/// 用有效凭据重放，看真实返回结构。只读 GET，不领任何东西。
-///
-/// ```text
-/// cargo test --test live_probe probe_zcode_endpoints -- --ignored --nocapture
-/// ```
-#[tokio::test]
-#[ignore = "打真实接口，手动执行"]
-async fn probe_zcode_endpoints() {
-    use ai_manager::app::accounts::credential::Credential;
-    use ai_manager::app::accounts::repo as acc_repo;
-    use ai_manager::app::net::HttpRequest;
-    use ai_manager::app::providers::zcode::{request_id, ZCodeProvider};
-
-    const BASE: &str = "https://zcode.z.ai/api/v1";
-    let endpoints = [
-        "/mcp/usage",
-        "/off-peak/ticket/status",
-        "/client/configs",
-    ];
-    let db = Arc::new(Db::open().expect("打开真实账号库"));
-    let accounts = repo::list(&db).expect("读账号表");
-    let http = RealHttp::new();
-    for a in accounts.iter().filter(|a| a.platform == "zcode") {
-        let Some(bytes) = acc_repo::secret_of(&db, &a.iid).expect("读凭据") else {
-            continue;
-        };
-        let cred = Credential::parse(&bytes).expect("解析凭据包");
-        let tokens = ZCodeProvider::candidate_tokens(&cred);
-        let Some(token) = tokens.first().cloned() else {
-            continue;
-        };
-        println!("\n=== {} 用 token[0] 重放 ===", a.display_name());
-        for path in endpoints {
-            let url = format!("{BASE}{path}?app_version=3.16.3");
-            let mut headers = ZCodeProvider::zai_headers(&cred, &token, None);
-            headers.push(("x-request-id".into(), request_id()));
-            let req = HttpRequest::get(url).headers(&headers);
-            match http.send(req).await {
-                Ok(resp) => {
-                    let body = redact(&resp.body, &token);
-                    let shown: String = body.chars().take(900).collect();
-                    println!("\n{path} → HTTP {}\n  {shown}", resp.status);
-                }
-                Err(e) => println!("\n{path} → 请求失败：{}", e.message),
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-        }
-    }
 }

@@ -61,7 +61,6 @@ const summaryOf = (
     checkin: cellOf('checkin').cell(row, {}),
     expiring: cellOf('expiring').cell(row, {}),
     login: cellOf('login').cell(row, {}),
-    enabled: row.enabled,
     failKind: row.last_fail_kind,
   });
 
@@ -211,12 +210,6 @@ describe('cardSummary：健康说明', () => {
   it('没出过故障时登录列的第二行是凭据形态，不当健康说明画出来', () => {
     const row = account();
     expect(cellOf('login').cell(row, {}).sub).toBe('会话档案包');
-    expect(healthOf(row)).toBeUndefined();
-  });
-
-  it('停用已有名字行的「已停用」胶囊，摘要行不重复一遍', () => {
-    const row = account({ enabled: false, last_fail_kind: 'auth_expired' });
-    expect(cellOf('login').cell(row, {}).sub).toBe('已停用');
     expect(healthOf(row)).toBeUndefined();
   });
 

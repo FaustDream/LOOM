@@ -67,9 +67,7 @@ pub fn details(db: &Db) -> Result<BTreeMap<String, BTreeMap<String, EffectiveTas
             // 自动签到的平台没有账号级开关：存量的 flag 不该继续挡住它，
             // 也不必再等用户 opt-in。这里只放行账号级那一层，上面几道否决照旧。
             let account_gate = !(def.key == "checkin" && checkin_automatic(&platform));
-            let verdict = if !row.enabled {
-                blocked("account", "这个账号已总停用")
-            } else if gate
+            let verdict = if gate
                 .get(platform)
                 .and_then(|group| group.get(def.key))
                 .copied()
@@ -202,16 +200,6 @@ mod tests {
     }
 
     #[test]
-    fn account_total_off_beats_everything() {
-        let (_dir, db) = db();
-        seed(&db, "workbuddy:a", "workbuddy", true);
-        crate::app::accounts::repo::set_enabled(&db, "workbuddy:a", false).unwrap();
-
-        let verdict = resolve(&db, "workbuddy:a", "credits").unwrap();
-        assert_eq!(verdict.blocked_by.as_deref(), Some("account"));
-    }
-
-    #[test]
     fn account_level_off_stays_its_own_reason() {
         let (_dir, db) = db();
         seed(&db, "workbuddy:a", "workbuddy", true);
@@ -256,7 +244,7 @@ mod tests {
     }
 
     /// Trae / ima 的签到随账号自动参与：没写过 flag 就跑，以前关掉的也不再挡路，
-    /// 但账号总停用、平台总闸这两道否决仍旧有效。
+    /// 但平台总闸这道否决仍旧有效。
     #[test]
     fn checkin_is_automatic_on_trae_and_ima() {
         let (_dir, db) = db();
@@ -283,16 +271,6 @@ mod tests {
         let verdict = resolve(&db, "ima:b", "checkin").unwrap();
         assert!(!verdict.enabled);
         assert_eq!(verdict.blocked_by.as_deref(), Some("platform"));
-
-        // 账号总停用仍能否决
-        crate::app::accounts::repo::set_enabled(&db, "ima:b", false).unwrap();
-        assert_eq!(
-            resolve(&db, "ima:b", "checkin")
-                .unwrap()
-                .blocked_by
-                .as_deref(),
-            Some("account")
-        );
 
         // 其它平台的签到仍是按需参与
         seed(&db, "workbuddy:c", "workbuddy", true);

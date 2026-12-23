@@ -902,7 +902,6 @@ const LEGACY_READ_ACTIONS: &[&str] = &[
     "account_current",
     "account_uid",
     "account_codebuddy_targets",
-    "hub_snapshot",
     "session_page",
     "session_preview",
     "session_keys",

@@ -131,7 +131,7 @@ describe('签到列', () => {
   });
 
   it('没有签到玩法的平台不画图标：没有的功能不该占一个叉号', () => {
-    const cell = checkin.cell(account({ platform: 'zcode', requires_checkin: false, checked_in: null }), {});
+    const cell = checkin.cell(account({ platform: 'trae', requires_checkin: false, checked_in: null }), {});
     expect(cell.icon).toBeUndefined();
     expect(cell.text).toBe('');
   });
@@ -194,7 +194,7 @@ const loginState = (over: Record<string, unknown> = {}) => ({
 
 describe('登录态列（按平台隔离）', () => {
   it('直接渲染后端结论，并点明凭据形态与多账号', () => {
-    const cell = login.cell(account({ enabled: true, login: loginState() } as never), {});
+    const cell = login.cell(account({ login: loginState() } as never), {});
     expect(cell.text).toBe('当前登录');
     expect(cell.sub).toContain('会话档案包');
     expect(cell.tone).toBe('ok');
@@ -250,13 +250,13 @@ describe('登录态列（按平台隔离）', () => {
 
   it('已过期与未保存是两种结论，颜色也不同', () => {
     const expired = login.cell(
-      account({ enabled: true, login: loginState({ kind: 'expired', label: '2026-11-01 已过期' }) } as never),
+      account({ login: loginState({ kind: 'expired', label: '2026-11-01 已过期' }) } as never),
       {},
     );
     expect(expired.tone).toBe('bad');
     expect(expired.icon).toBe('warning');
     const missing = login.cell(
-      account({ enabled: true, login: loginState({ kind: 'not_saved', label: '未保存凭据' }) } as never),
+      account({ login: loginState({ kind: 'not_saved', label: '未保存凭据' }) } as never),
       {},
     );
     expect(missing.tone).toBe('warn');
@@ -264,16 +264,8 @@ describe('登录态列（按平台隔离）', () => {
   });
 
   it('后端没给登录态时回落旧日期口径，不显示空白', () => {
-    const cell = login.cell(account({ enabled: true, has_secret: true, expires_at: null } as never), {});
+    const cell = login.cell(account({ has_secret: true, expires_at: null } as never), {});
     expect(cell.text).toBe('有效期未知');
   });
 
-  it('停用叠加层仍然生效，不被新结论盖掉', () => {
-    const cell = login.cell(
-      account({ enabled: false, login: loginState() } as never),
-      {},
-    );
-    expect(cell.sub).toBe('已停用');
-    expect(cell.tone).toBe('muted');
-  });
 });

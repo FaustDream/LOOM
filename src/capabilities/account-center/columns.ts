@@ -5,7 +5,7 @@
 //   凭据到期   = 本机存没存凭据、凭据到哪天为止（剩余天数不在这里说）。
 //                它只是凭据的到期信息：切换登录靠的是本机保存的凭据文件，
 //                不是这个日期——名字诚实一点少一半误解。
-//   积分 / 配额 = 余额；额度型平台（ZCode）显示最紧窗口的剩余百分比
+//   积分 / 配额 = 余额；额度型平台显示最紧窗口的剩余百分比
 //   签到       = 今天签没签
 // 积分批次的到期日属于「点开这一行才关心」的细节，
 // 放进详情（最近到期 + 批次表）比在列表里挤一列更清楚，列表也少一列宽度。
@@ -70,11 +70,8 @@ export const FAIL_LABEL: Record<string, string> = {
  */
 export const TRANSIENT_FAIL = new Set(['io', 'rate_limited']);
 
-/** 账号级健康标记：停用 / 最近失败，叠加在登录态单元格上。 */
+/** 账号级健康标记：最近失败，叠加在登录态单元格上。 */
 const decorateHealth = (a: AccountView, cell: Cell): Cell => {
-  if (!a.enabled) {
-    return { ...cell, sub: '已停用', tone: 'muted' };
-  }
   if (!a.last_fail_kind) return cell;
 
   const label = FAIL_LABEL[a.last_fail_kind] ?? a.last_fail_kind;
@@ -96,7 +93,7 @@ const decorateHealth = (a: AccountView, cell: Cell): Cell => {
  * 登录态：结论由后端按**各平台自己声明的凭据形态**算好（`a.login`），这里只渲染。
  *
  * 为什么不再自己拼日期：WorkBuddy 是可切换的档案包、豆包是粘贴的 Cookie、
- * Trae 是设备绑定只读、ima 只存 refresh token、ZCode 的令牌没有 exp——
+ * Trae 是设备绑定只读、ima 只存 refresh token——
  * 压成一个日期列读起来全一样，用户分不清哪个号能切、哪个号只是网页登录。
  * `login` 为空（诊断/导出路径没装饰）时回落旧日期渲染，不猜。
  */

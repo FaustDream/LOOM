@@ -115,11 +115,6 @@ pub struct ActivityConfig {
     /// 每个账号保留的本机旅行记录条数
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub travel_events_limit: usize,
-    /// ZCode 活动自动领取（领取要开浏览器过验证码，缺省关）
-    pub zcode_auto_claim: bool,
-    /// ZCode 活动自动领取的探测间隔分钟
-    #[cfg_attr(feature = "ts", ts(type = "number"))]
-    pub zcode_claim_min: u64,
 }
 
 /// 本机会话索引的扫描节奏。放在配置而不是写死 5 分钟：
@@ -208,8 +203,6 @@ pub struct AccountsConfig {
 pub struct CodebuddyConfig {
     /// CodeBuddy IDE 数据目录（缺省 `%APPDATA%\CodeBuddy CN`）；留空用缺省
     pub ide_dir: String,
-    /// JetBrains 配置目录（缺省 `%APPDATA%\JetBrains`，插件与 secret-storage.xml 所在）；留空用缺省
-    pub idea_dir: String,
 }
 
 /// 订单归集：抓取节奏、超时与登录二维码的参数。
@@ -267,30 +260,6 @@ impl Default for OrdersConfig {
     }
 }
 
-/// 技能 / MCP 的变更检测参数。
-///
-/// 轮询间隔决定「别的客户端或手工改了技能目录、MCP 配置」多久能被界面看到。
-/// 调小更及时但更费 IO（每轮要对技能库与各平台目录做一遍元数据 stat），
-/// 0 = 关闭实时检测，只在启动时同步一次。
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
-#[cfg_attr(feature = "ts", ts(export, export_to = "../../src/lib/types/"))]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct HubConfig {
-    /// 变更检测的轮询间隔秒数（0-60，0 = 仅启动时同步）
-    #[cfg_attr(feature = "ts", ts(type = "number"))]
-    pub watch_interval_secs: u64,
-}
-
-impl Default for HubConfig {
-    fn default() -> Self {
-        // 3 秒：约 4000 个文件只 stat 元数据，实测一轮几十毫秒，改动基本「立刻」可见
-        Self {
-            watch_interval_secs: 3,
-        }
-    }
-}
-
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export, export_to = "../../src/lib/types/"))]
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -312,9 +281,6 @@ pub struct AppConfig {
     pub accounts: AccountsConfig,
     #[serde(default)]
     pub codebuddy: CodebuddyConfig,
-    /// 技能 / MCP 变更检测
-    #[serde(default)]
-    pub hub: HubConfig,
     /// 订单归集：抓取节奏与登录参数
     #[serde(default)]
     pub orders: OrdersConfig,
@@ -376,8 +342,6 @@ impl Default for ActivityConfig {
     fn default() -> Self {
         Self {
             travel_events_limit: 50,
-            zcode_auto_claim: false,
-            zcode_claim_min: 15,
         }
     }
 }
@@ -458,10 +422,6 @@ travel_interval_min = 60
 [activity]
 # 每个账号保留的本机旅行记录条数
 travel_events_limit = 50
-# ZCode 活动自动领取（要开浏览器过验证码，缺省关）
-zcode_auto_claim = false
-# ZCode 自动领取的探测间隔分钟
-zcode_claim_min = 15
 
 [accounts]
 # 启动时扫描本地客户端登录态并入库。
@@ -471,12 +431,6 @@ scan_on_startup = true
 [codebuddy]
 # CodeBuddy IDE 数据目录（缺省 %APPDATA%\CodeBuddy CN）；改了安装/数据目录才需要填。
 ide_dir = ""
-# JetBrains 配置目录（缺省 %APPDATA%\JetBrains，插件与 secret-storage.xml 所在）。
-idea_dir = ""
-
-[hub]
-# 技能 / MCP 变更检测的轮询间隔秒数（0-60）。调小更及时、更费 IO；0 = 仅启动时同步一次。
-watch_interval_secs = 3
 
 [orders]
 # 京东「全部年份」追溯的年数（含今年）
@@ -579,12 +533,6 @@ fn migrate_from_kv(db: &crate::app::db::Db) -> AppConfig {
             .flatten()
             .and_then(|text| text.trim().parse().ok())
     };
-    let kv_bool = |key: &str| -> Option<bool> {
-        db.kv_get(key)
-            .ok()
-            .flatten()
-            .and_then(|text| serde_json::from_str::<bool>(&text).ok())
-    };
     let config = AppConfig {
         checkin: CheckinConfig {
             max_concurrent: kv_number("checkin.max_concurrent")
@@ -593,7 +541,6 @@ fn migrate_from_kv(db: &crate::app::db::Db) -> AppConfig {
             gap_ms: kv_number("checkin.gap_ms").map(|v| v as u64).unwrap_or(0),
         },
         activity: ActivityConfig {
-            zcode_auto_claim: kv_bool("zcode_auto_claim").unwrap_or(false),
             ..ActivityConfig::default()
         },
         ..AppConfig::default()
@@ -601,7 +548,6 @@ fn migrate_from_kv(db: &crate::app::db::Db) -> AppConfig {
     for key in [
         "checkin.max_concurrent",
         "checkin.gap_ms",
-        "zcode_auto_claim",
     ] {
         let _ = db.kv_delete(key);
     }
@@ -639,17 +585,6 @@ mod tests {
         let direct: AppConfig = toml::from_str("[network]\nproxy_mode = \"direct\"").unwrap();
         assert_eq!(direct.network.proxy_mode, ProxyMode::Direct);
         assert_eq!(direct.network.timeout_secs, 15, "没写的字段仍回默认");
-    }
-
-    // 技能 / MCP 的轮询间隔：缺省 3 秒，配置文件可覆盖，0 = 仅启动时同步
-    #[test]
-    fn hub_watch_interval_defaults_and_overrides() {
-        let config: AppConfig = toml::from_str("").unwrap();
-        assert_eq!(config.hub.watch_interval_secs, 3);
-        let config: AppConfig = toml::from_str("[hub]\nwatch_interval_secs = 10").unwrap();
-        assert_eq!(config.hub.watch_interval_secs, 10);
-        let config: AppConfig = toml::from_str("[hub]\nwatch_interval_secs = 0").unwrap();
-        assert_eq!(config.hub.watch_interval_secs, 0, "0 表示关闭实时检测");
     }
 
     #[test]
@@ -726,11 +661,9 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let db = crate::app::db::Db::open_at(&dir.path().join("app.db")).unwrap();
         db.kv_set("checkin.max_concurrent", "5").unwrap();
-        db.kv_set("zcode_auto_claim", "true").unwrap();
 
         let config = migrate_from_kv(&db);
         assert_eq!(config.checkin.max_concurrent, 5);
-        assert!(config.activity.zcode_auto_claim);
         assert!(
             db.kv_get("checkin.max_concurrent").unwrap().is_none(),
             "迁移后旧键应删除"

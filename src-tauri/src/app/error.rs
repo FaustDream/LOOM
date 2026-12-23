@@ -143,6 +143,7 @@ impl From<chrono::ParseError> for AppError {
     }
 }
 
+#[cfg(windows)]
 impl From<windows::core::Error> for AppError {
     fn from(e: windows::core::Error) -> Self {
         AppError::new(ErrorKind::Io, format!("Windows API 调用失败：{e}"))

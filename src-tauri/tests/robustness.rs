@@ -41,7 +41,6 @@ fn nonexistent_iid_returns_clean_errors() {
         !repo::delete(&db, ghost).unwrap(),
         "删除不存在的账号应返回 false"
     );
-    assert!(!repo::set_enabled(&db, ghost, true).unwrap());
     assert!(repo::secret_of(&db, ghost).unwrap().is_none());
 
     let err = repo::set_alias(&db, ghost, "别名").unwrap_err();

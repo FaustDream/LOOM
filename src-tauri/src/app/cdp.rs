@@ -126,9 +126,6 @@ pub fn launch_browser_with(
 ) -> Result<Child> {
     let exe = browser_exe(browser_id)
         .ok_or_else(|| AppError::new(ErrorKind::Io, "没有找到可用的 Chrome / Edge"))?;
-    use std::os::windows::process::CommandExt;
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
-
     // 持久 profile 可能留着上一次会话的端口文件。这里不再直接删：那个文件指向
     // 仍在占用 profile 的旧实例，是唯一能把它优雅关掉的把手。清理统一交给
     // `prepare_profile`（先判断占用 → 关旧实例 → 再删文件）。
@@ -156,7 +153,13 @@ pub fn launch_browser_with(
     }
     // 额外参数排在固定参数之后、URL 之前：URL 必须是最后一个位置参数
     cmd.args(extra_args);
-    cmd.arg(url).creation_flags(DETACHED_PROCESS);
+    cmd.arg(url);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        cmd.creation_flags(DETACHED_PROCESS);
+    }
     cmd.spawn()
         .map_err(|e| AppError::new(ErrorKind::Io, format!("启动浏览器失败：{e}")))
 }
@@ -224,6 +227,7 @@ pub fn profile_in_use(profile: &Path) -> bool {
 }
 
 /// 文件是否被别的进程独占着（Windows 上以 `share_mode(0)` 打开必然失败）。
+#[cfg(windows)]
 fn lock_is_held(path: &Path) -> bool {
     use std::os::windows::fs::OpenOptionsExt;
     match std::fs::OpenOptions::new()
@@ -242,6 +246,12 @@ fn lock_is_held(path: &Path) -> bool {
         // 那会让启动流程空等后报「上个会话没退出」，把真实故障藏起来。
         Err(e) => matches!(e.raw_os_error(), Some(32))
     }
+}
+
+/// 非 Windows 平台不启动桌面浏览器，没有 Chromium `lockfile` 占用语义。
+#[cfg(not(windows))]
+fn lock_is_held(_path: &Path) -> bool {
+    false
 }
 
 /// 读端口文件并确认端口真的在监听，返回可连的 ws 地址。
@@ -465,6 +475,7 @@ fn parse_ws_port(url: &str) -> Result<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
     use std::os::windows::fs::OpenOptionsExt;
     use tempfile::tempdir;
 
@@ -497,6 +508,7 @@ mod tests {
     }
 
     /// 浏览器运行期间 lockfile 是独占打开的：探到占用，释放后恢复可用。
+    #[cfg(windows)]
     #[test]
     fn held_lockfile_marks_profile_in_use() {
         let dir = tempdir().expect("临时目录");

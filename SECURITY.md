@@ -26,12 +26,11 @@ This application reads and writes credentials, so the following are highest prio
 - **Credential exposure** — ciphertext under `data/` decryptable by a different Windows user; plaintext tokens appearing in logs, exports or the UI
 - **Unauthorised writes** — rewriting client config files without confirmation (`data/backups/` exists so that this stays reversible)
 - **Local port exposure** — the local backend (`ai-manager`) is supposed to bind `127.0.0.1` only and validate the `x-ai-manager-web` header plus an Origin allowlist; bypassing either is a vulnerability
-- **Path traversal** — writing outside `data/` through a crafted path when importing a skill or MCP server
 
 ## Out of scope
 
 - Issues that require local administrator rights or physical access
-- Vulnerabilities in the third-party clients themselves (Qoder / WorkBuddy / Trae / ZCode) — report those to the respective vendor
+- Vulnerabilities in the third-party clients themselves (WorkBuddy / Trae) — report those to the respective vendor
 - Exposure caused by sending `data/` and its ciphertext to someone else (DPAPI binds it to the current Windows user; it cannot be decrypted elsewhere by design)
 
 ## Response

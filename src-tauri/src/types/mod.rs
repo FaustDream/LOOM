@@ -16,18 +16,15 @@ use std::collections::HashMap;
 pub enum PlatformKey {
     TraeCn,
     Trae,
-    QoderCn,
-    QoderIntl,
     WorkBuddy,
     WorkBuddyIntl,
-    ZCode,
 }
 
 // ---------------------------------------------------------------- 凭据形态与登录态
 //
 // 各平台的登录态**不是一回事**：WorkBuddy 是一份可切换的档案包、豆包是用户粘贴的
 // 浏览器 Cookie、Trae 是设备绑定且只读、ima 只存 refresh token 每次重换、
-// ZCode 的令牌根本不含到期时间。把这些压成一个「到期日」列，读起来全一样，
+// 有的平台令牌根本不含到期时间。把这些压成一个「到期日」列，读起来全一样，
 // 用户分不清哪个号能切、哪个号只是网页登录。
 //
 // 所以形态由**各平台自己声明**（Provider::credential_shape），
@@ -39,8 +36,6 @@ pub enum PlatformKey {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CredentialKind {
-    /// 客户端自己写的令牌文件（Qoder / ZCode）
-    ClientToken,
     /// 整套会话档案包，一份 = 一个账号（WorkBuddy 含 CodeBuddy 系）
     ProfilePack,
     /// 用户从浏览器粘贴的 Cookie，一份 = 一个账号（豆包）
@@ -86,7 +81,7 @@ pub enum LoginStateKind {
     ExpiringSoon,
     /// 凭据已过期，需要在客户端重新登录一次
     Expired,
-    /// 凭据在，但平台不下发到期时间（ZCode / ima / 豆包）
+    /// 凭据在，但平台不下发到期时间（ima / 豆包）
     UnknownExpiry,
     /// 本机没有凭据：不能切换，也不参与自动签到
     NotSaved,
@@ -188,7 +183,7 @@ pub struct CreditSnapshot {
     ///
     /// 各平台的接口切分不一样，这里必须按平台隔离，不能统一去「顺便查一下状态」：
     /// ima 的算力与签到由同一发活动面板回答，丢掉结论等于白付一次请求；
-    /// Trae / Qoder / WorkBuddy 的积分接口与签到状态接口是分开的，
+    /// Trae / WorkBuddy 的积分接口与签到状态接口是分开的，
     /// 为了填这个字段去打状态端点，就把高频积分刷新变成了状态端点的脚本样本。
     /// 那几家一律留 `None`，已签结论由真实签到或本地去重表回答。
     #[serde(default)]
@@ -221,7 +216,7 @@ pub enum SessionState {
     Cloud,
     /// 客户端里被归档：不显示在默认列表，但数据还在
     Archived,
-    /// 父会话已从库里消失的内部会话（ZCode 子代理 / IDE 侧聊）：正文还在，
+    /// 父会话已从库里消失的内部会话：正文还在，
     /// 但客户端列表与主会话都指不到它，不扫出来就成了三不管数据
     Orphan,
 }

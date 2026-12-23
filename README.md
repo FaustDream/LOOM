@@ -7,9 +7,9 @@
 # AI Manager
 
 **You have three AI coding clients, and you spend the day switching between their logins.**
-This tool puts switching, check-in, sessions and skills into one browser page.
+This tool puts switching, check-in and sessions into one browser page.
 
-Windows · local backend + browser UI · multi-account login switching · daily check-in & credits · local session library · skills & MCP distribution
+Windows · local backend + browser UI · multi-account login switching · daily check-in & credits · local session library
 
 [![CI](https://github.com/FaustDream/AI-Manager/actions/workflows/ci.yml/badge.svg)](https://github.com/FaustDream/AI-Manager/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/FaustDream/AI-Manager?style=flat-square)](https://github.com/FaustDream/AI-Manager/releases)
@@ -24,9 +24,9 @@ Windows · local backend + browser UI · multi-account login switching · daily 
 
 ## Why
 
-Qoder, WorkBuddy, Trae and ZCode each keep their own login state, their own credential file, and their own daily check-in. With a few accounts, switching becomes manual labour: open the client, find the account, log in again, and one missed day breaks the streak.
+WorkBuddy and Trae each keep their own login state, their own credential file, and their own daily check-in. With a few accounts, switching becomes manual labour: open the client, find the account, log in again, and one missed day breaks the streak.
 
-AI Manager folds all of it into one page: it scans every account already logged in on this machine and switches with one click, records check-ins and credits automatically, indexes sessions so you can browse, delete and restore them in one place, and imports skills or MCP servers once to distribute them to multiple clients.
+AI Manager folds all of it into one page: it scans every account already logged in on this machine and switches with one click, records check-ins and credits automatically, and indexes sessions so you can browse, delete and restore them in one place.
 
 Since 2.0.26 the interface lives in your browser: a local backend serves the page and the API on `127.0.0.1`, and credentials never leave this machine. There is no desktop window, tray icon or autostart.
 
@@ -36,7 +36,6 @@ Since 2.0.26 the interface lives in your browser: a local backend serves the pag
 | --- | --- |
 | Account center | Scan local accounts, switch login state, daily check-in, credit ledger |
 | Sessions | Browse and preview the local session library, delete to trash, restore |
-| Skills & MCP | Import, distribute to each client, remove to trash, collect official skills |
 | Logs | Action log and runtime log, date-range review, export |
 | Settings | Themes, desktop notifications, scheduled jobs, storage and recycle bin |
 
@@ -48,19 +47,11 @@ Session library: one index across platforms, filter by source and state — dele
   <img src="assets/02-sessions.png" width="100%" alt="Session library: unified cross-platform browsing with preview, delete and restore">
 </p>
 
-Skills & MCP: import once, distribute per platform, and the matrix shows at a glance which platforms are still missing it.
-
-<p align="center">
-  <img src="assets/03-hub.png" width="100%" alt="Skills and MCP: skill library with a per-platform deployment matrix">
-</p>
-
 ## Supported platforms
 
 | Platform | Account switching | Session library |
 | --- | --- | --- |
-| Qoder (China / International) | Yes | Yes |
 | WorkBuddy (China / International) | Yes | Yes |
-| ZCode | Yes | Yes |
 | Doubao (personal) | No (added by pasting a Cookie) | — |
 | Trae | No | — |
 
@@ -134,10 +125,9 @@ cargo test --lib --tests --features ts
 Everything lives in a `data/` directory next to the executable. Nothing is uploaded anywhere:
 
 ```text
-data/app.db      accounts, check-ins, credits, session index, skills and MCP (SQLite)
+data/app.db      accounts, check-ins, credits, session index (SQLite)
 data/logs/       runtime logs
 data/backups/    automatic backup taken before writing client configs
-data/skills/     skill library
 data/trash/      recycle bin for removed items
 ```
 

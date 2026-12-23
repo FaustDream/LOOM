@@ -234,7 +234,7 @@ pub async fn session_export(
     Ok(report)
 }
 
-/// 打开正文所在文件夹。正文在 SQLite 库里的来源（Qoder / ZCode / Trae）没有
+/// 打开正文所在文件夹。正文在 SQLite 库里的来源（Trae）没有
 /// 可打开的文件，返回 `false` 让界面提示，而不是硬开一个没用的目录。
 pub async fn session_open_body(state: &AppState, key: String) -> std::result::Result<bool, String> {
     let dir = state.sessions.body_dir(key).await.map_err(err_text)?;

@@ -58,19 +58,6 @@ impl Roots {
             .join(if intl { ".workbuddy-ai" } else { ".workbuddy" })
     }
 
-    /// `%APPDATA%\com.qodercn.app.stable` / `com.qoder.app.stable`
-    pub fn qoder(&self, intl: bool) -> PathBuf {
-        self.appdata.join(if intl {
-            "com.qoder.app.stable"
-        } else {
-            "com.qodercn.app.stable"
-        })
-    }
-
-    pub fn zcode(&self) -> PathBuf {
-        self.home.join(".zcode")
-    }
-
     /// CodeBuddy 的会话目录：`%LOCALAPPDATA%\CodeBuddyExtension\Data`
     pub fn codebuddy(&self) -> PathBuf {
         self.localappdata.join("CodeBuddyExtension").join("Data")
@@ -85,11 +72,6 @@ impl Roots {
     /// Trae 独立版本地目录
     pub fn trae(&self, cn: bool) -> PathBuf {
         self.appdata.join(if cn { "Trae CN" } else { "Trae" })
-    }
-
-    /// Qoder IDEA 插件与 Qoder CLI 共用的会话目录
-    pub fn qoder_plugin(&self, cn: bool) -> PathBuf {
-        self.home.join(if cn { ".qoder-cn" } else { ".qoder" })
     }
 
     /// Trae / MarsCode IDEA 插件的运行数据目录

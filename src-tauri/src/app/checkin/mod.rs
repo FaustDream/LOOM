@@ -254,7 +254,7 @@ impl Service {
         &self.db
     }
 
-    /// 网络层：ZCode 账号库的额度 / 资格 / 领取与编排共用同一个 HTTP 客户端
+    /// 网络层：签到与积分编排共用同一个 HTTP 客户端
     /// （同一份超时与系统代理配置），不各自再建。
     pub fn http(&self) -> &Arc<dyn Http> {
         &self.http
@@ -407,7 +407,7 @@ impl Service {
         let accounts = self.accounts().await.unwrap_or_default();
         let live: std::collections::HashMap<&str, &crate::app::accounts::AccountView> = accounts
             .iter()
-            .filter(|a| a.enabled && a.has_secret)
+            .filter(|a| a.has_secret)
             .map(|a| (a.iid.as_str(), a))
             .collect();
         let wanted: Vec<String> = iids
@@ -672,7 +672,7 @@ impl Service {
             .await
             .map(|list| {
                 list.into_iter()
-                    .filter(|a| a.requires_checkin && a.has_secret && a.enabled)
+                    .filter(|a| a.requires_checkin && a.has_secret)
                     .map(|a| a.iid)
                     .collect()
             })
@@ -733,7 +733,7 @@ impl Service {
     ///
     /// 旧实现为了让「用户在官方客户端签过」的账号能显示已签，每次积分刷新都先打
     /// 一次签到状态接口——5 分钟一轮、十几个账号，等于把状态端点也变成了脚本样本。
-    /// 现在按平台隔离：接口分离的平台（Trae / Qoder / WorkBuddy）签到结论只由本地
+    /// 现在按平台隔离：接口分离的平台（Trae / WorkBuddy）签到结论只由本地
     /// `daily_marks` 与真实签到回答；而像 ima 这样算力与签到本来就由同一发活动面板
     /// 回答的平台，结论顺带带回来（`CreditSnapshot::checked_in`），零新增请求。
     async fn refresh_snapshot(&self, iid: &str, allow_rescan: bool) -> Result<CreditSnapshot> {
@@ -762,7 +762,6 @@ impl Service {
         let mut iids = Vec::new();
         for account in accounts.into_iter().filter(|a| {
             a.has_secret
-                && a.enabled
                 && task_flags
                     .get(&a.iid)
                     .and_then(|row| row.get("credits"))
@@ -966,7 +965,7 @@ impl Service {
             return (subject, Ok(result));
         }
         // 本机验证优先：所有平台一律先看 daily_marks，命中就当天不再碰任何接口。
-        // 若只看 cooldown_hours()==0，Qoder 这类 24 小时窗口的平台
+        // 若只看 cooldown_hours()==0，24 小时窗口的平台
         // 会绕过本地表重复提交——那正是账号被风控的入口之一。
         if self.marked_today(iid).await {
             let result = ActionResult {
@@ -1184,16 +1183,14 @@ impl Service {
     /// 记录分三层：批次开始 → 每个账号一条（在 `checkin_traced` 里）→ 批次结束。
     /// 结束行的 `成功 + 跳过 + 失败` 恒等于 `总计`（跳过用减法算），对不上就是有漏。
     pub async fn batch(&self, iids: &[String], trigger: &str) -> RoundResult {
-        // 停用账号不参与自动批次：前端可能已经过滤，但后端必须再守一次
         let accounts = self.accounts().await.unwrap_or_default();
-        let enabled: std::collections::HashSet<&str> = accounts
+        let known: std::collections::HashSet<&str> = accounts
             .iter()
-            .filter(|a| a.enabled)
             .map(|a| a.iid.as_str())
             .collect();
         let wanted: Vec<String> = iids
             .iter()
-            .filter(|iid| enabled.contains(iid.as_str()))
+            .filter(|iid| known.contains(iid.as_str()))
             .cloned()
             .collect();
         let total = wanted.len();
@@ -1327,7 +1324,6 @@ impl Service {
             .filter(|a| {
                 a.requires_checkin
                     && a.has_secret
-                    && a.enabled
                     && task_flags
                         .get(&a.iid)
                         .and_then(|row| row.get("checkin"))
@@ -1407,10 +1403,6 @@ impl Service {
         round
     }
 
-    // ---------------------------------------------------------------- ZCode 活动领取
-    // ZCode 活动领取：不是签到轮询的一部分（ZCode requires_checkin=false），
-    // 是界面上单独的动作；领取会开浏览器过验证码。
-
     /// 平台奖励积分明细（WorkBuddy 个人中心「套餐与积分」那一页的口径）。
     ///
     /// 与积分余额的区别：余额只回答「现在有多少」，这里回答「哪几批、各剩多少、
@@ -1478,16 +1470,6 @@ impl Service {
             },
         )
         .await
-    }
-
-    /// 可领取的活动套餐列表（preview 为主、marketing 补充）。
-    pub async fn zcode_claimable(
-        &self,
-        iid: &str,
-    ) -> Result<Vec<crate::app::providers::zclaim::ClaimPlan>> {
-        let (_, cred) = self.load(iid).await?;
-        let provider = Self::provider_of(iid)?;
-        provider.claim_plans(&cred, self.http.as_ref()).await
     }
 
     // ---------------------------------------------------------------- 内部

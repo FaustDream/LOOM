@@ -16,10 +16,10 @@ describe('账号中心平台分组', () => {
   it('按平台聚合且保持首次出现顺序', () => {
     const groups = groupAccounts([
       row('a', 'workbuddy', 'WorkBuddy 国内版'),
-      row('b', 'zcode', 'ZCode'),
+      row('b', 'trae', 'Trae'),
       row('c', 'workbuddy', 'WorkBuddy 国内版'),
     ]);
-    expect(groups.map((g) => g.key)).toEqual(['workbuddy', 'zcode']);
+    expect(groups.map((g) => g.key)).toEqual(['workbuddy', 'trae']);
     expect(groups[0].rows.map((r) => r.iid)).toEqual(['a', 'c']);
   });
 
@@ -32,7 +32,6 @@ describe('账号中心平台分组', () => {
   });
 
   it('所有平台统一卡片容器版式', () => {
-    expect(presentationFor('zcode', 'zcode').variant).toBe('cards');
     expect(presentationFor('workbuddy', 'workbuddy').variant).toBe('cards');
     expect(presentationFor('trae', 'trae').variant).toBe('cards');
     expect(presentationFor('zzz-unknown', 'zzz-unknown').variant).toBe('cards');
@@ -41,13 +40,13 @@ describe('账号中心平台分组', () => {
   it('每个平台保留自己的积分割面', () => {
     expect(presentationFor('ima', 'ima').creditLabel).toBe('算力');
     expect(presentationFor('workbuddy', 'workbuddy').creditLabel).toBe('积分');
-    expect(presentationFor('zcode', 'zcode').creditLabel).toBe('余额 / 配额');
+    expect(presentationFor('trae', 'trae').creditLabel).toBe('积分');
   });
 
   it('只有 Trae / ima 的签到随账号自动参与', () => {
     expect(checkinIsAutomatic('trae')).toBe(true);
     expect(checkinIsAutomatic('ima')).toBe(true);
-    for (const key of ['workbuddy', 'workbuddy_intl', 'qoder', 'zcode', 'doubao', '']) {
+    for (const key of ['workbuddy', 'workbuddy_intl', 'doubao', '']) {
       expect(checkinIsAutomatic(key)).toBe(false);
     }
   });
@@ -61,20 +60,14 @@ describe('平台行操作口径', () => {
     groupActionsFor(platform, allOn, true).map((action) => action.label);
 
   it('重扫客户端已后台化：任何平台都不在组头画 renew', () => {
-    for (const platform of ['workbuddy', 'workbuddy_intl', 'zcode', 'qoder', 'trae', 'doubao', 'ima']) {
+    for (const platform of ['workbuddy', 'workbuddy_intl', 'trae', 'doubao', 'ima']) {
       expect(keys(platform)).not.toContain('renew');
     }
   });
 
   it('重新授权不在组头：任何平台都不产生 reauth 组操作', () => {
-    for (const platform of ['workbuddy', 'workbuddy_intl', 'zcode', 'qoder', 'doubao']) {
+    for (const platform of ['workbuddy', 'workbuddy_intl', 'trae', 'doubao']) {
       expect(keys(platform)).not.toContain('reauth');
-    }
-  });
-
-  it('活动领取不在组头：ZCode 领取在账号库自己的工具条里', () => {
-    for (const platform of ['zcode', 'workbuddy', 'other']) {
-      expect(keys(platform)).not.toContain('claim');
     }
   });
 
@@ -85,7 +78,7 @@ describe('平台行操作口径', () => {
   });
 
   it('刷新全部额度只属于 WorkBuddy 两版，其余平台不画', () => {
-    for (const platform of ['zcode', 'qoder', 'qoder_intl', 'trae', 'doubao', 'ima', 'other']) {
+    for (const platform of ['trae', 'doubao', 'ima', 'other']) {
       expect(keys(platform)).toEqual([]);
     }
   });
@@ -95,7 +88,7 @@ describe('平台行操作口径', () => {
     expect(groupActionsFor('workbuddy', nothing, true).map((a) => a.key)).toEqual(['quota']);
   });
 
-  it('整组没有启用账号时不画任何操作', () => {
+  it('整组没有账号时不画任何操作', () => {
     expect(groupActionsFor('workbuddy', allOn, false)).toEqual([]);
   });
 
@@ -110,7 +103,7 @@ describe('功能开关两层判据', () => {
   it('平台总闸关掉：入口不显示，但账号开关仍独立保存', () => {
     expect(gateVisible(gates, 'workbuddy', 'renew')).toBe(false);
     expect(gateVisible(gates, 'workbuddy', 'reauth')).toBe(true);
-    expect(gateVisible(gates, 'zcode', 'renew')).toBe(true);
+    expect(gateVisible(gates, 'trae', 'renew')).toBe(true);
   });
 
   it('账号开关关掉：只影响这个账号，别的账号照常可用', () => {

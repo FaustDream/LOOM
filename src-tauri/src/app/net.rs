@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 use std::time::Duration;
+#[cfg(windows)]
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 
 #[derive(Debug, Clone)]
@@ -218,10 +219,11 @@ pub fn system_proxy_status() -> (bool, Option<String>) {
 ///
 /// reqwest 只认 `HTTP_PROXY` / `HTTPS_PROXY` 环境变量，**不读** WinINET 的系统代理。
 /// 而绝大多数用户只把代理配在系统里：浏览器与各家客户端都走代理，唯独本应用直连 ——
-/// 表现就是国际版 WorkBuddy / Qoder 的登录与查询全部「请求超时」，而国内域名一切正常。
+/// 表现就是国际版 WorkBuddy 的登录与查询全部「请求超时」，而国内域名一切正常。
 ///
 /// 返回 `(proxy url, bypass 文本)`；环境变量已存在时返回 None，交给 reqwest 自己处理，
 /// 免得两套配置互相覆盖。
+#[cfg(windows)]
 fn system_proxy() -> Option<(String, String)> {
     if ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]
         .iter()
@@ -242,6 +244,13 @@ fn system_proxy() -> Option<(String, String)> {
     let bypass =
         process::reg_read_string(HKEY_CURRENT_USER, KEY, "ProxyOverride").unwrap_or_default();
     Some((url, bypass))
+}
+
+/// 非 Windows 平台没有 WinINET 系统代理：reqwest 自己读环境变量即可，
+/// 这里返回 None 表示「没有额外代理配置」。
+#[cfg(not(windows))]
+fn system_proxy() -> Option<(String, String)> {
+    None
 }
 
 /// `ProxyServer` 有两种写法：`host:port`，或 `http=host:port;https=host:port`。

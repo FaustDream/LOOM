@@ -16,13 +16,9 @@ pub(crate) trait SessionBackend {
 
 struct Workbuddy;
 struct Codebuddy;
-struct Qoder;
-struct Zcode;
 
 static WORKBUDDY: Workbuddy = Workbuddy;
 static CODEBUDDY: Codebuddy = Codebuddy;
-static QODER: Qoder = Qoder;
-static ZCODE: Zcode = Zcode;
 
 impl SessionBackend for Workbuddy {
     fn purge(&self, roots: &Roots, target: &Target) -> Result<(usize, i64)> {
@@ -42,32 +38,12 @@ impl SessionBackend for Codebuddy {
     }
 }
 
-impl SessionBackend for Qoder {
-    fn purge(&self, roots: &Roots, target: &Target) -> Result<(usize, i64)> {
-        delete::purge_sqlite(roots, target, "qoder")
-    }
-    fn load_preview(&self, roots: &Roots, target: &Target, full: bool) -> Preview {
-        preview::load_qoder(roots, target, full)
-    }
-}
-
-impl SessionBackend for Zcode {
-    fn purge(&self, roots: &Roots, target: &Target) -> Result<(usize, i64)> {
-        delete::purge_sqlite(roots, target, "zcode")
-    }
-    fn load_preview(&self, roots: &Roots, target: &Target, full: bool) -> Preview {
-        preview::load_zcode(roots, target, full)
-    }
-}
-
 /// kind（索引行记录的来源）→ 平台后端。Trae 是云端占位、没有本地库，不进这张表，
 /// 它的删除是墓碑、预览是占位文案，留在各自调用点。
 pub(crate) fn backend_for(kind: &str) -> Option<&'static dyn SessionBackend> {
     match kind {
         "workbuddy" => Some(&WORKBUDDY),
         "codebuddy" => Some(&CODEBUDDY),
-        "qoder" => Some(&QODER),
-        "zcode" => Some(&ZCODE),
         _ => None,
     }
 }
@@ -79,9 +55,6 @@ pub(crate) fn label(platform: &str) -> String {
         return product.label().to_string();
     }
     match platform {
-        "qoder" => "Qoder CN".into(),
-        "qoder_intl" => "Qoder 国际版".into(),
-        "zcode" => "ZCode".into(),
         other => other.to_string(),
     }
 }

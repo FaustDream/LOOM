@@ -82,7 +82,6 @@ export interface SummaryInput {
   expiring?: Cell;
   /** 登录列的单元格：这里只取它第二行的健康说明 */
   login?: Cell;
-  enabled: boolean;
   failKind: string | null;
 }
 
@@ -97,8 +96,7 @@ export interface SummarySegment {
 
 /** 摘要行由哪些段组成：按固定顺序只留有值的段。 */
 export function cardSummary(input: SummaryInput): SummarySegment[] {
-  const { creditLabel, credit, legacyLogin, token, checkin, expiring, login, enabled, failKind } =
-    input;
+  const { creditLabel, credit, legacyLogin, token, checkin, expiring, login, failKind } = input;
   const out: SummarySegment[] = [];
   if (credit && hasValue(credit.text)) {
     out.push({ key: 'credit', label: creditLabel, text: credit.text, tone: credit.tone });
@@ -115,8 +113,8 @@ export function cardSummary(input: SummaryInput): SummarySegment[] {
     out.push({ key: 'expiring', text: `${creditLabel} ${expiring.text} 到期`, tone: expiring.tone });
   }
   // 健康说明原样取登录列的第二行（decorateHealth 写的那句），这里不自己拼话术。
-  // 停用已有名字行的「已停用」胶囊；没出过故障时那一行是凭据形态——两种都不算健康说明。
-  if (enabled && failKind && login?.sub) {
+  // 没出过故障时那一行是凭据形态——不算健康说明。
+  if (failKind && login?.sub) {
     out.push({
       key: 'health',
       text: login.sub,
